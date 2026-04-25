@@ -1,0 +1,3 @@
+sense-o.es.net
+ssl_certificate "/etc/ssl/private/tls.crt";
+ssl_certificate_key "/etc/ssl/private/tls.key";

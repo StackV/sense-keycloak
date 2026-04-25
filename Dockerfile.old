@@ -1,0 +1,5 @@
+FROM bitnamilegacy/keycloak:26.2.5
+
+ENV KC_DB=postgres
+COPY data/theme.jar /opt/bitnami/keycloak/providers/stackv-theme.jar
+COPY data/StackV-realm.json /opt/bitnami/keycloak/data/import/StackV-realm.json
