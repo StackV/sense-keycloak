@@ -1,51 +1,55 @@
 ---
 services:
-    keycloak:
-        hostname: keycloak
-        image: virnao/stackv-keycloak:preview
-        depends_on:
-            - postgresql
-            - nginx
-        environment:
-            KC_BOOTSTRAP_ADMIN_USERNAME: tempadmin
-            KC_BOOTSTRAP_ADMIN_PASSWORD: exampleadminpass
-            KC_SPI_ADMIN_REALM: master
-            KEYCLOAK_DATABASE_HOST: postgresql
-            KEYCLOAK_DATABASE_NAME: bitnami_keycloak
-            KEYCLOAK_DATABASE_PORT: '5432'
-            KEYCLOAK_DATABASE_USER: bn_keycloak
-            KEYCLOAK_DATABASE_PASSWORD: exampledbpass
-            KEYCLOAK_ENABLE_HTTPS: 'false'
-            KEYCLOAK_ENABLE_STATISTICS: 'false'
-            KEYCLOAK_HTTP_PORT: '8080'
-            KEYCLOAK_LOG_LEVEL: INFO
-            KEYCLOAK_LOG_OUTPUT: default
-            KEYCLOAK_PRODUCTION: 'true'
-            KEYCLOAK_PROXY_HEADERS: xforwarded
-            KEYCLOAK_HOSTNAME: sense-o.es.net                        
-            KEYCLOAK_EXTRA_ARGS: '--import-realm'
-            KEYCLOAK_HTTP_RELATIVE_PATH: /
-        healthcheck:
-            start_period: 15s
-            test: [ 'CMD', 'curl', '-f', '-k', 'http://0.0.0.0:8080/' ]
-            
-    postgresql:
-        image: docker.io/bitnami/postgresql:latest
-        environment:
-        - ALLOW_EMPTY_PASSWORD=yes
-        - POSTGRESQL_USERNAME=bn_keycloak
-        - POSTGRESQL_DATABASE=bitnami_keycloak
-        volumes:
-        - 'kc_data:/bitnami/postgresql'
+  keycloak:
+    hostname: keycloak
+    image: quay.io/virnao/sense-keycloak:next
+    depends_on:
+      - postgresql
+      - nginx
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: tempadmin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: exampleadminpass
 
-    nginx:
-        hostname: nginx
-        image: nginx
-        ports:
-            - 8201:8201
-            - 8543:8543
-        volumes:
-            - ./nginx/:/etc/nginx/conf.d/
-            - /opt/sense/tls:/etc/ssl/private
+      KC_SPI_ADMIN_REALM: master
+      KC_METRICS_ENABLED: true
+      KC_HEALTH_ENABLED: true
+      KC_HTTP_RELATIVE_PATH: /
+
+      KC_DB_URL_HOST: postgresql
+      KC_DB_URL_PORT: '5432'
+      KC_DB_URL_DATABASE: keycloak
+      KC_DB_USER: keycloak
+      KC_DB_PASSWORD: exampledbpass
+
+      KC_HTTP_ENABLED: true
+      KC_HTTP_PORT: '8080'
+
+      KEYCLOAK_PRODUCTION: 'true'
+      KEYCLOAK_PROXY_HEADERS: xforwarded
+      KEYCLOAK_HOSTNAME: sense-o.es.net
+      KEYCLOAK_EXTRA_ARGS: '--import-realm'
+    healthcheck:
+      start_period: 15s
+      test: [ 'CMD', 'curl', '-f', '-k', 'http://0.0.0.0:8080/' ]
+
+  postgresql:
+    image: docker.io/bitnami/postgresql:18
+    environment:
+      - ALLOW_EMPTY_PASSWORD=yes
+      - POSTGRESQL_USERNAME=keycloak
+      - POSTGRESQL_DATABASE=keycloak
+    volumes:
+      - 'kc_data:/bitnami/postgresql'
+
+  nginx:
+    hostname: nginx
+    image: nginx
+    ports:
+      - "8201:8201"
+      - "8543:8543"
+    volumes:
+      - ./nginx/:/etc/nginx/conf.d/
+      - /opt/sense/tls:/etc/ssl/private
+
 volumes:
-    kc_data:
+  kc_data:
