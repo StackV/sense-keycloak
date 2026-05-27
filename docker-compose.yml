@@ -6,60 +6,62 @@ services:
     hostname: keycloak
     image: quay.io/virnao/sense-keycloak:latest
     depends_on:
-      - postgresql
+      postgresql:
+        condition: service_started
     environment:
-      KC_HTTP_RELATIVE_PATH: /
-      KC_CACHE: ispn
-      KC_CACHE_STACK: jdbc-ping
-      KC_HTTP_ENABLED: 'true'
+      KC_BOOTSTRAP_ADMIN_USERNAME: tempadmin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: exampleadminpass
       KC_DB: postgres
       KC_DB_URL_HOST: postgresql
       KC_DB_URL_PORT: '5432'
-      KC_DB_URL_DATABASE: keycloak
-      KC_DB_USERNAME: keycloak
-      KC_DB_PASSWORD: _REPlACE_DB_PASSWORD
-      KC_METRICS_ENABLED: 'true'
-      KC_HEALTH_ENABLED: 'true'
-      KC_BOOTSTRAP_ADMIN_USERNAME: tempadmin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: _REPlACE_ADMIN_PASSWORD
+      KC_DB_URL_DATABASE: bitnami_keycloak
+      KC_DB_USERNAME: bn_keycloak
+      KC_DB_PASSWORD: exampledbpass
+      KC_HTTP_ENABLED: 'true'
+      KC_HTTP_RELATIVE_PATH: /
+      KC_HOSTNAME_STRICT: 'false'
       KC_PROXY_HEADERS: xforwarded
-      KC_HTTP_MANAGEMENT_SCHEME: http
+      KC_HEALTH_ENABLED: 'true'
+      KC_METRICS_ENABLED: 'false'
+      KC_CACHE: ispn
+      KC_CACHE_STACK: jdbc-ping
+      KC_SPI_COOKIE_SAME_SITE: None
       JAVA_OPTS_APPEND: '-Xms1024m -Xmx4096m'
-      KEYCLOAK_LOG_LEVEL: INFO
-      KEYCLOAK_LOG_OUTPUT: default
-      KEYCLOAK_PRODUCTION: 'true'
-      KEYCLOAK_HOSTNAME: sense-o.es.net
-      KEYCLOAK_EXTRA_ARGS: '--import-realm --features=preview,admin-fine-grained-authz:v1,scripts:v1'
+    command:
+      - --verbose
+      - start
+      - --import-realm
+      - --features=preview,admin-fine-grained-authz:v1,scripts:v1
+    ports:
+      - '8080:8080'
+      - '9000:9000'
     healthcheck:
       start_period: 15s
       test: [ 'CMD', 'curl', '-f', '-k', 'http://0.0.0.0:8080/' ]
-    command: --verbose start --hostname-strict=false
 
   postgresql:
     restart: unless-stopped
-    image: postgres:18-alpine
+    image: docker.io/bitnamilegacy/postgresql:latest
     environment:
-      POSTGRES_DB: keycloak
-      POSTGRES_USER: keycloak
-      POSTGRES_PASSWORD: _REPlACE_DB_PASSWORD
+      - ALLOW_EMPTY_PASSWORD=yes
+      - POSTGRESQL_USERNAME=bn_keycloak
+      - POSTGRESQL_DATABASE=bitnami_keycloak
     volumes:
-      - 'psql_data:/var/lib/postgresql/data'
-    healthcheck:
-      test: [ 'CMD-SHELL', 'pg_isready -U keycloak' ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      - 'sense_kc_data:/bitnami/postgresql'
 
-#  nginx:
-#    restart: unless-stopped
-#    hostname: nginx
-#    image: nginx
-#    ports:
-#      - "8201:8201"
-#      - "8543:8543"
-#    volumes:
-#      - ./nginx/:/etc/nginx/conf.d/
-#      - /opt/sense/tls:/etc/ssl/private
+  nginx:
+    restart: unless-stopped
+    depends_on:
+      - keycloak
+    hostname: nginx
+    image: nginx
+    ports:
+      - 8201:8201
+      - 8543:8543
+    volumes:
+      - ./nginx/:/etc/nginx/conf.d/
+      - /opt/sense/tls:/etc/ssl/private
 
 volumes:
-  psql_data:
+  sense_kc_data:
+    external: true
