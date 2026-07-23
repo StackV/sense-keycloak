@@ -47,7 +47,7 @@ services:
       - POSTGRESQL_USERNAME=bn_keycloak
       - POSTGRESQL_DATABASE=bitnami_keycloak
     volumes:
-      - 'sense_kc_data:/bitnami/postgresql'
+      - 'data:/bitnami/postgresql'
 
   nginx:
     restart: unless-stopped
@@ -56,12 +56,11 @@ services:
     hostname: nginx
     image: nginx
     ports:
-      - 8201:8201
-      - 8543:8543
+      - "8201:8201"
+      - "8543:8543"
     volumes:
       - ./nginx/:/etc/nginx/conf.d/
-      - /opt/sense/tls:/etc/ssl/private
+      - ./tls:/etc/ssl/private
 
 volumes:
-  sense_kc_data:
-    external: true
+  data:
