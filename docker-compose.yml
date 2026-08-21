@@ -4,25 +4,25 @@ services:
   keycloak:
     restart: unless-stopped
     hostname: keycloak
-    image: quay.io/virnao/sense-keycloak:latest
+    image: ${SENSE_KEYCLOAK_IMAGE:-quay.io/virnao/sense-keycloak}
     depends_on:
       postgresql:
-        condition: service_started
+        condition: service_healthy
     environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: tempadmin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: exampleadminpass
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-tempadmin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:-exampleadminpass}
       KC_DB: postgres
       KC_DB_URL_HOST: postgresql
       KC_DB_URL_PORT: '5432'
       KC_DB_URL_DATABASE: bitnami_keycloak
       KC_DB_USERNAME: bn_keycloak
-      KC_DB_PASSWORD: exampledbpass
+      KC_DB_PASSWORD: ${POSTGRESQL_PASSWORD:-exampledbpass}
       KC_HTTP_ENABLED: 'true'
       KC_HTTP_RELATIVE_PATH: /
       KC_HOSTNAME_STRICT: 'false'
       KC_PROXY_HEADERS: xforwarded
       KC_HEALTH_ENABLED: 'true'
-      KC_METRICS_ENABLED: 'false'
+      KC_METRICS_ENABLED: 'true'
       KC_CACHE: ispn
       KC_CACHE_STACK: jdbc-ping
       KC_SPI_COOKIE_SAME_SITE: None
@@ -36,23 +36,36 @@ services:
       - '8080:8080'
       - '9000:9000'
     healthcheck:
-      start_period: 15s
-      test: [ 'CMD', 'curl', '-f', '-k', 'http://0.0.0.0:8080/' ]
+      test: >-
+        { printf 'HEAD /health/ready HTTP/1.0\r\n\r\n' >&0;
+        grep 'HTTP/1.0 200'; } 0<>/dev/tcp/127.0.0.1/9000
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
 
   postgresql:
     restart: unless-stopped
     image: docker.io/bitnamilegacy/postgresql:latest
     environment:
-      - ALLOW_EMPTY_PASSWORD=yes
-      - POSTGRESQL_USERNAME=bn_keycloak
-      - POSTGRESQL_DATABASE=bitnami_keycloak
+      POSTGRESQL_USERNAME: bn_keycloak
+      POSTGRESQL_PASSWORD: ${POSTGRESQL_PASSWORD:-exampledbpass}
+      POSTGRESQL_DATABASE: bitnami_keycloak
     volumes:
       - 'data:/bitnami/postgresql'
+    healthcheck:
+      test: >-
+        pg_isready -U "$$POSTGRESQL_USERNAME" -d "$$POSTGRESQL_DATABASE"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   nginx:
     restart: unless-stopped
     depends_on:
-      - keycloak
+      keycloak:
+        condition: service_healthy
     hostname: nginx
     image: nginx
     ports:
