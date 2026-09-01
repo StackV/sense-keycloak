@@ -1,0 +1,61 @@
+---
+name: sense-keycloak-demo
+services:
+  keycloak:
+    image: quay.io/virnao/sense-keycloak:latest
+    pull_policy: never
+    depends_on:
+      postgresql:
+        condition: service_healthy
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: demo-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: demo-admin-password
+      KC_DB: postgres
+      KC_DB_URL_HOST: postgresql
+      KC_DB_URL_PORT: '5432'
+      KC_DB_URL_DATABASE: keycloak_demo
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: demo-db-password
+      KC_HTTP_ENABLED: 'true'
+      KC_HTTP_RELATIVE_PATH: /
+      KC_HOSTNAME_STRICT: 'false'
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: 'true'
+      KC_METRICS_ENABLED: 'true'
+      KC_CACHE: ispn
+      KC_CACHE_STACK: jdbc-ping
+    command:
+      - --verbose
+      - start
+      - --import-realm
+      - --features=preview,admin-fine-grained-authz:v1,scripts:v1
+    ports:
+      - '127.0.0.1:18080:8080'
+      - '127.0.0.1:19000:9000'
+    healthcheck:
+      test: >-
+        { printf 'HEAD /health/ready HTTP/1.0\r\n\r\n' >&0;
+        grep 'HTTP/1.0 200'; } 0<>/dev/tcp/127.0.0.1/9000
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  postgresql:
+    image: docker.io/bitnamilegacy/postgresql:latest
+    environment:
+      POSTGRESQL_USERNAME: keycloak
+      POSTGRESQL_PASSWORD: demo-db-password
+      POSTGRESQL_DATABASE: keycloak_demo
+    volumes:
+      - data:/bitnami/postgresql
+    healthcheck:
+      test: >-
+        pg_isready -U "$$POSTGRESQL_USERNAME" -d "$$POSTGRESQL_DATABASE"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  data:

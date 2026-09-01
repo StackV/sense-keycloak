@@ -14,6 +14,7 @@ the services.
 
 - `Dockerfile`: current optimized Keycloak image.
 - `docker-compose.yml`: current reference deployment.
+- `docker-compose.demo.yml`: disposable loopback-only validation stack for the local image.
 - `data/theme.jar`: prebuilt Keycloakify login theme.
 - `data/StackV-realm.json`: ignored local realm input required for image builds.
 - `nginx/`: optional TLS reverse-proxy configuration.
@@ -86,9 +87,41 @@ docker run --rm sense-keycloak:latest --version
 ```
 
 The helper reads `KC_VERSION` from the Dockerfile, loads the image into the local Docker daemon, and applies both
-`sense-keycloak:<keycloak-version>` and `sense-keycloak:latest`. `build.sh` deliberately is not the local build
-command: it builds and pushes tags to `quay.io/virnao/sense-keycloak`. Run it only when publishing is intended and
-registry authentication is already configured.
+`quay.io/virnao/sense-keycloak:<keycloak-version>` and `quay.io/virnao/sense-keycloak:latest`. `build.sh` deliberately
+is not the local build command: it builds and pushes tags to `quay.io/virnao/sense-keycloak`. Run it only when
+publishing is intended and registry authentication is already configured.
+
+## Verify The Local Image
+
+Use the disposable demo stack to test a newly built image with a fresh PostgreSQL volume. It binds Keycloak only to
+`127.0.0.1`, uses intentionally insecure demo credentials, and refuses to pull `quay.io/virnao/sense-keycloak:latest`;
+build the image first with `scripts/build-local.sh`.
+
+```sh
+docker compose -f docker-compose.demo.yml down --volumes --remove-orphans
+docker compose -f docker-compose.demo.yml up --wait
+
+curl -fsS http://127.0.0.1:19000/health/ready
+curl -fsS \
+  http://127.0.0.1:18080/realms/StackV/.well-known/openid-configuration \
+  | jq -e '
+      if
+        (.issuer | endswith("/realms/StackV")) and
+        (.authorization_endpoint | type == "string") and
+        (.token_endpoint | type == "string") and
+        (.jwks_uri | type == "string")
+      then
+        {issuer, authorization_endpoint, token_endpoint, jwks_uri}
+      else
+        error("StackV OIDC discovery document is incomplete")
+      end
+    '
+
+docker compose -f docker-compose.demo.yml down --volumes --remove-orphans
+```
+
+`down --volumes` is safe for this named demo project and is required before each run: realm import initializes only a
+missing realm. Never use this command against a persistent deployment without an approved recovery plan.
 
 ## Run The Reference Stack
 
