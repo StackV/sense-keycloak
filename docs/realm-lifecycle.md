@@ -2,6 +2,10 @@
 
 This runbook describes how to update the local realm input used to build a pre-initialized SENSE Keycloak image.
 
+For direct upstream-container use, `docker-compose-native.yml`, which imports a provided realm file from
+`data/realm-import/` instead. The native input follows the same export, review, and rotation procedures but requires
+some more operator interaction and is missing some visual elements like our custom login screen.
+
 Keycloak's CLI export is a server launch that exits after exporting. For a consistent export, stop every Keycloak node
 that uses the database before running it. The online Admin Console provides only a partial, masked export and is not
 suitable for image initialization, backup, or server migration.

@@ -2,7 +2,7 @@
 
 This repository is a reference for building a Keycloak image with the SENSE login theme and an initial `StackV` realm
 configuration already included. The reference stack combines Keycloak, PostgreSQL, and an optional Nginx TLS reverse
-proxy.
+proxy. For direct use of the upstream Keycloak container, use the separate `docker-compose-native.yml` sample.
 
 Kubernetes and production orchestration are maintained separately and are out of scope for this repository.
 
@@ -13,8 +13,8 @@ the services.
 ## Repository Layout
 
 - `Dockerfile`: current optimized Keycloak image.
-- `docker-compose.yml`: current reference deployment.
-- `docker-compose.demo.yml`: disposable loopback-only validation stack for the local image.
+- `docker-compose.legacy.yml`: current reference deployment.
+- `docker-compose-native.yml`: direct upstream-Keycloak Compose sample with optional realm import.
 - `data/theme.jar`: prebuilt Keycloakify login theme.
 - `data/StackV-realm.json`: ignored local realm input required for image builds.
 - `nginx/`: optional TLS reverse-proxy configuration.
@@ -45,6 +45,39 @@ jq -e '.realm == "StackV"' data/StackV-realm.json >/dev/null
 ```
 
 See [Realm Lifecycle](docs/realm-lifecycle.md) for the supported export, review, rotation, and replacement procedure.
+
+## Run Native Keycloak
+
+`docker-compose-native.yml` runs `quay.io/keycloak/keycloak:26.7.3` directly, without the custom image or SENSE theme.
+It includes the database, HTTP, management, proxy, health, cache, feature, cookie, and JVM settings needed by the
+reference configuration. Its ports bind only to loopback by default.
+
+Realm import is optional in this sample. To import `StackV`, place a reviewed file at:
+
+```text
+data/realm-import/StackV-realm.json
+```
+
+The sample mounts `data/realm-import/` read-only at `/opt/keycloak/data/import` and starts Keycloak with
+`--import-realm`. Leave the directory empty to skip import, or set `KC_REALM_IMPORT_DIR` to use another local
+directory. A realm JSON file must use Keycloak's `<realm>-realm.json` naming convention.
+
+Run the native sample with suitable credentials:
+
+```sh
+export POSTGRESQL_PASSWORD='replace-me'
+export KC_BOOTSTRAP_ADMIN_USERNAME='admin'
+export KC_BOOTSTRAP_ADMIN_PASSWORD='replace-me-too'
+
+docker compose -f docker-compose-native.yml up -d
+```
+
+Use `KEYCLOAK_IMAGE` to select a different explicit upstream tag. The default loopback mappings are `18080` for HTTP
+and `19000` for management; override `NATIVE_KEYCLOAK_HTTP_PORT` or `NATIVE_KEYCLOAK_MANAGEMENT_PORT` if needed.
+
+The native sample uses `postgres:17.6` and stores its data at the official image's
+`/var/lib/postgresql/data` path. Do not reuse a Bitnami PostgreSQL volume with this stack; migrate any existing data
+using a logical PostgreSQL dump and restore.
 
 ## Maintain The Realm
 
@@ -91,15 +124,15 @@ The helper reads `KC_VERSION` from the Dockerfile, loads the image into the loca
 is not the local build command: it builds and pushes tags to `quay.io/virnao/sense-keycloak`. Run it only when
 publishing is intended and registry authentication is already configured.
 
-## Verify The Local Image
+## Verify A Native Realm Import
 
-Use the disposable demo stack to test a newly built image with a fresh PostgreSQL volume. It binds Keycloak only to
-`127.0.0.1`, uses intentionally insecure demo credentials, and refuses to pull `quay.io/virnao/sense-keycloak:latest`;
-build the image first with `scripts/build-local.sh`.
+Use the native sample to test a reviewed realm import with a fresh PostgreSQL volume. It binds Keycloak only to
+`127.0.0.1` and uses intentionally insecure example credentials unless overridden. Place the realm input in
+`data/realm-import/StackV-realm.json` first.
 
 ```sh
-docker compose -f docker-compose.demo.yml down --volumes --remove-orphans
-docker compose -f docker-compose.demo.yml up --wait
+docker compose -f docker-compose-native.yml down --volumes --remove-orphans
+docker compose -f docker-compose-native.yml up --wait
 
 curl -fsS http://127.0.0.1:19000/health/ready
 curl -fsS \
@@ -117,10 +150,10 @@ curl -fsS \
       end
     '
 
-docker compose -f docker-compose.demo.yml down --volumes --remove-orphans
+docker compose -f docker-compose-native.yml down --volumes --remove-orphans
 ```
 
-`down --volumes` is safe for this named demo project and is required before each run: realm import initializes only a
+`down --volumes` is safe for the named native sample project and is required before each run: realm import initializes only a
 missing realm. Never use this command against a persistent deployment without an approved recovery plan.
 
 ## Run The Reference Stack
@@ -179,7 +212,8 @@ curl -fsS \
 ## Import Behavior
 
 `start --import-realm` imports `StackV` only when the realm does not already exist. Editing the JSON or rebuilding the
-image does not update a realm stored in an existing PostgreSQL volume.
+custom image does not update a realm stored in an existing PostgreSQL volume. The same applies to changing a mounted
+native realm input.
 
 For a disposable environment, resetting the named volume causes the next startup to import the realm again. This
 destroys the database and must never be done to a persistent environment without explicit approval and a recovery plan.

@@ -14,10 +14,12 @@ example Compose stack as an Internet-facing production deployment.
 ## Canonical Files
 
 - `Dockerfile` is the current Keycloak image definition.
-- `docker-compose.yml` is the current reference stack.
+- `docker-compose.legacy.yml` is the current reference stack.
+- `docker-compose-native.yml` is the direct upstream-Keycloak sample stack.
 - `data/theme.jar` is the prebuilt login theme.
 - `data/StackV-realm.json` is the local realm input required by the build. It is intentionally ignored by Git and is not
   present in a clean clone.
+- `data/realm-import/` is the optional realm-import directory for the native sample.
 - `scripts/export-realm.sh` is the Compose reference helper for maintenance- window realm export.
 - `nginx/` contains the reference TLS reverse-proxy configuration.
 
@@ -40,6 +42,8 @@ hashes.
 - Keep the theme at `/opt/keycloak/providers/stackv-theme.jar`.
 - Keep the startup realm at
   `/opt/keycloak/data/import/StackV-realm.json`.
+- Keep the native realm-import mount at `/opt/keycloak/data/import` and read-only.
+- Keep the native sample on an explicit upstream Keycloak version.
 - Startup import initializes a missing realm only. It does not reconcile an existing realm in the persistent database.
 - Preserve the trusted-network assumption unless a task explicitly hardens the deployment model.
 
@@ -61,8 +65,9 @@ docker run --rm sense-keycloak:verify --version
 Run the static checks relevant to a change:
 
 ```sh
-bash -n build.sh legacy_export.sh
+bash -n build.sh scripts/export-realm.sh
 docker compose config --quiet
+docker compose -f docker-compose-native.yml config --quiet
 jq empty data/*.json
 unzip -tq data/theme.jar
 git diff --check
