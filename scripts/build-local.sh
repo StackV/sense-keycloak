@@ -9,9 +9,14 @@ fail() {
 repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_dir"
 
-[ -f data/StackV-realm.json ] || fail "realm input is required at data/StackV-realm.json"
+realm_file=data/StackV-realm.json
+platform_image=${PLATFORM_IMAGE:-sense-keycloak-platform}
+realm_image=${REALM_IMAGE:-sense-keycloak}
+
+[ -f "$realm_file" ] || fail "realm input is required at $realm_file"
 command -v docker >/dev/null || fail "docker is required"
 docker buildx version >/dev/null || fail "Docker Buildx is required"
+command -v shasum >/dev/null || fail "shasum is required"
 
 kc_version=
 while IFS= read -r line; do
@@ -25,9 +30,25 @@ done < Dockerfile
 
 [ -n "$kc_version" ] || fail "Dockerfile must define ARG KC_VERSION=<version>"
 
+realm_sha256="$(shasum -a 256 "$realm_file" | awk '{print $1}')"
+
+# The platform image is safe to distribute after the normal image scanning and release checks. It has no realm import.
 docker buildx build --load \
   --platform linux/amd64 \
+  --target public \
   --build-arg KC_VERSION="$kc_version" \
-  -t "quay.io/virnao/sense-keycloak:$kc_version" \
-  -t "quay.io/virnao/sense-keycloak:latest" \
+  -t "$platform_image:$kc_version" \
+  -t "$platform_image:latest" \
+  .
+
+# The realm-bearing image is intentionally a separate local tag. It is credential-bearing and must not be published
+# to a public registry.
+docker buildx build --load \
+  --platform linux/amd64 \
+  --target realm \
+  --secret "id=realm,src=$realm_file" \
+  --build-arg KC_VERSION="$kc_version" \
+  --build-arg REALM_SHA256="$realm_sha256" \
+  -t "$realm_image:$kc_version" \
+  -t "$realm_image:latest" \
   .

@@ -1,10 +1,8 @@
 ---
-name: sense-kc
+name: sense-keycloak
 services:
   keycloak:
-    restart: unless-stopped
-    hostname: keycloak
-    image: ${SENSE_KEYCLOAK_IMAGE:-quay.io/virnao/sense-keycloak}
+    image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.7.4}
     depends_on:
       postgresql:
         condition: service_healthy
@@ -14,11 +12,13 @@ services:
       KC_DB: postgres
       KC_DB_URL_HOST: postgresql
       KC_DB_URL_PORT: '5432'
-      KC_DB_URL_DATABASE: bitnami_keycloak
-      KC_DB_USERNAME: bn_keycloak
+      KC_DB_URL_DATABASE: keycloak
+      KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: ${POSTGRESQL_PASSWORD:-exampledbpass}
       KC_HTTP_ENABLED: 'true'
+      KC_HTTP_PORT: '8080'
       KC_HTTP_RELATIVE_PATH: /
+      KC_HTTP_MANAGEMENT_SCHEME: http
       KC_HOSTNAME_STRICT: 'false'
       KC_PROXY_HEADERS: xforwarded
       KC_HEALTH_ENABLED: 'true'
@@ -27,14 +27,17 @@ services:
       KC_CACHE_STACK: jdbc-ping
       KC_SPI_COOKIE_SAME_SITE: None
       JAVA_OPTS_APPEND: '-Xms1024m -Xmx4096m'
+    volumes:
+      # Put optional <realm>-realm.json files in this directory before startup.
+      - ${KC_REALM_IMPORT_DIR:-./data/realm-import}:/opt/keycloak/data/import:ro
     command:
       - --verbose
       - start
       - --import-realm
       - --features=preview,admin-fine-grained-authz:v1,scripts:v1
     ports:
-      - '8080:8080'
-      - '9000:9000'
+      - '${KEYCLOAK_HTTP_BIND:-127.0.0.1}:${KEYCLOAK_HTTP_PORT:-18080}:8080'
+      - '${KEYCLOAK_MANAGEMENT_BIND:-127.0.0.1}:${KEYCLOAK_MANAGEMENT_PORT:-19000}:9000'
     healthcheck:
       test: >-
         { printf 'HEAD /health/ready HTTP/1.0\r\n\r\n' >&0;
@@ -45,35 +48,20 @@ services:
       start_period: 30s
 
   postgresql:
-    restart: unless-stopped
-    image: docker.io/bitnamilegacy/postgresql:latest
+    image: postgres:17.6
     environment:
-      POSTGRESQL_USERNAME: bn_keycloak
-      POSTGRESQL_PASSWORD: ${POSTGRESQL_PASSWORD:-exampledbpass}
-      POSTGRESQL_DATABASE: bitnami_keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${POSTGRESQL_PASSWORD:-exampledbpass}
+      POSTGRES_DB: keycloak
     volumes:
-      - 'data:/bitnami/postgresql'
+      - data:/var/lib/postgresql/data
     healthcheck:
       test: >-
-        pg_isready -U "$$POSTGRESQL_USERNAME" -d "$$POSTGRESQL_DATABASE"
+        pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 10s
-
-  nginx:
-    restart: unless-stopped
-    depends_on:
-      keycloak:
-        condition: service_healthy
-    hostname: nginx
-    image: nginx
-    ports:
-      - "8201:8201"
-      - "8543:8543"
-    volumes:
-      - ./nginx/:/etc/nginx/conf.d/
-      - ./tls:/etc/ssl/private
 
 volumes:
   data:

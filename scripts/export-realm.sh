@@ -53,6 +53,7 @@ esac
 command -v docker >/dev/null || fail "docker is required"
 command -v jq >/dev/null || fail "jq is required"
 docker compose version >/dev/null || fail "Docker Compose v2 is required"
+[ -n "${KEYCLOAK_IMAGE:-}" ] || fail "set KEYCLOAK_IMAGE to the approved Keycloak image before exporting"
 
 if docker compose ps --status running --services | grep -Fxq keycloak; then
   fail "the local keycloak service is running; stop all Keycloak nodes before export"

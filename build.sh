@@ -1,14 +1,22 @@
-KC_VERSION=${1:-${KC_VERSION}}
+#!/usr/bin/env bash
+set -euo pipefail
 
-if [ -z "$KC_VERSION" ]; then
-  echo "Warning: KC_VERSION not specified. Provide it via argument or environment variable."
-  echo "Usage: $0 <version> or KC_VERSION=<version> $0"
+fail() {
+  printf '%s\n' "error: $*" >&2
   exit 1
-fi
+}
 
-# docker build -t quay.io/virnao/sense-keycloak:$1 .
-docker buildx build --platform=linux/amd64 --build-arg KC_VERSION="$KC_VERSION" \
-  -t quay.io/virnao/sense-keycloak \
-  -t quay.io/virnao/sense-keycloak:"$KC_VERSION" \
+kc_version=${1:-${KC_VERSION:-}}
+public_image=${PUBLIC_IMAGE:-}
+
+[ -n "$kc_version" ] || fail "provide a Keycloak version as the first argument or KC_VERSION"
+[ -n "$public_image" ] || fail "set PUBLIC_IMAGE to the public repository, without a tag"
+command -v docker >/dev/null || fail "docker is required"
+docker buildx version >/dev/null || fail "Docker Buildx is required"
+
+# The public target contains the optimized Keycloak configuration and SENSE theme, but no realm export.
+docker buildx build --platform=linux/amd64 --target public --push \
+  --build-arg KC_VERSION="$kc_version" \
+  -t "$public_image:latest" \
+  -t "$public_image:$kc_version" \
   .
-docker push quay.io/virnao/sense-keycloak -a

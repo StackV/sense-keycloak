@@ -1,10 +1,14 @@
 # SENSE Keycloak Image
 
-This repository is a reference for building a Keycloak image with the SENSE login theme and an initial `StackV` realm
-configuration already included. The reference stack combines Keycloak, PostgreSQL, and an optional Nginx TLS reverse
-proxy. For direct use of the upstream Keycloak container, use the separate `docker-compose-native.yml` sample.
+This repository is a reference for building a realm-free Keycloak platform image with the SENSE login theme and, when
+needed, a separate private image with an initial `StackV` realm configuration. The Compose sample runs Keycloak and
+PostgreSQL with an optional realm import.
 
 Kubernetes and production orchestration are maintained separately and are out of scope for this repository.
+
+For a collaborator who receives a realm export and needs to run it on their own infrastructure, start with
+[Running the StackV Realm Outside the SENSE Image](docs/collaborator-deployment.md). It documents the portable Docker
+Compose configuration first and the equivalent Kubernetes settings second.
 
 The defaults favor a reproducible example over production hardening. The stack is expected to run on a trusted network
 behind a firewall or external reverse proxy. Read [SECURITY.md](SECURITY.md) before distributing an image or exposing
@@ -12,26 +16,25 @@ the services.
 
 ## Repository Layout
 
-- `Dockerfile`: current optimized Keycloak image.
-- `docker-compose.legacy.yml`: current reference deployment.
-- `docker-compose-native.yml`: direct upstream-Keycloak Compose sample with optional realm import.
+- `Dockerfile`: optimized Keycloak image with a realm-free `public` target and a credential-bearing `realm` target.
+- `docker-compose.yml`: direct upstream-Keycloak Compose sample with optional realm import.
 - `data/theme.jar`: prebuilt Keycloakify login theme.
-- `data/StackV-realm.json`: ignored local realm input required for image builds.
-- `nginx/`: optional TLS reverse-proxy configuration.
-- `build.sh`: manual AMD64 build and Quay publication script.
-- `scripts/build-local.sh`: non-publishing AMD64 build tagged with the Dockerfile's Keycloak version and `latest`.
+- `data/StackV-realm.json`: ignored local realm input required only for the private realm image target.
+- `build.sh`: manual AMD64 publication script for the realm-free public image.
+- `scripts/build-local.sh`: non-publishing AMD64 build of both the public and private realm targets.
+- `scripts/publish-realm.sh`: explicit private-registry publication script for the credential-bearing realm target.
 
 ## Prerequisites
 
 - Docker with Buildx and Compose v2
 - `jq` for realm validation
 - A reviewed `StackV` realm export
-- A certificate and key if using the bundled Nginx service
 
 ## Supply The Realm
 
 Realm JSON files are intentionally excluded from Git because exports commonly contain credentials and private key
-material. Obtain the approved realm export through your organization's secure channel and place it at:
+material. Get the approved realm export through your organization's secure channel and place it at for private
+realm-image builds:
 
 ```text
 data/StackV-realm.json
@@ -46,9 +49,11 @@ jq -e '.realm == "StackV"' data/StackV-realm.json >/dev/null
 
 See [Realm Lifecycle](docs/realm-lifecycle.md) for the supported export, review, rotation, and replacement procedure.
 
-## Run Native Keycloak
+## Run the Compose Sample
 
-`docker-compose-native.yml` runs `quay.io/keycloak/keycloak:26.7.3` directly, without the custom image or SENSE theme.
+`docker-compose.yml` runs `quay.io/keycloak/keycloak:26.7.4` directly by default. Set `KEYCLOAK_IMAGE` to the
+published realm-free SENSE platform image at the same Keycloak version to include the custom theme without distributing
+a realm-bearing image.
 It includes the database, HTTP, management, proxy, health, cache, feature, cookie, and JVM settings needed by the
 reference configuration. Its ports bind only to loopback by default.
 
@@ -62,30 +67,31 @@ The sample mounts `data/realm-import/` read-only at `/opt/keycloak/data/import` 
 `--import-realm`. Leave the directory empty to skip import, or set `KC_REALM_IMPORT_DIR` to use another local
 directory. A realm JSON file must use Keycloak's `<realm>-realm.json` naming convention.
 
-Run the native sample with suitable credentials:
+Run the sample with suitable credentials:
 
 ```sh
 export POSTGRESQL_PASSWORD='replace-me'
 export KC_BOOTSTRAP_ADMIN_USERNAME='admin'
 export KC_BOOTSTRAP_ADMIN_PASSWORD='replace-me-too'
 
-docker compose -f docker-compose-native.yml up -d
+docker compose up -d
 ```
 
-Use `KEYCLOAK_IMAGE` to select a different explicit upstream tag. The default loopback mappings are `18080` for HTTP
-and `19000` for management; override `NATIVE_KEYCLOAK_HTTP_PORT` or `NATIVE_KEYCLOAK_MANAGEMENT_PORT` if needed.
+Use `KEYCLOAK_IMAGE` to select an approved explicit image tag or digest. The default loopback mappings are `18080` for
+HTTP and `19000` for management; override `KEYCLOAK_HTTP_PORT` or `KEYCLOAK_MANAGEMENT_PORT` if needed.
 
-The native sample uses `postgres:17.6` and stores its data at the official image's
+The sample uses `postgres:17.6` and stores its data at the official image's
 `/var/lib/postgresql/data` path. Do not reuse a Bitnami PostgreSQL volume with this stack; migrate any existing data
 using a logical PostgreSQL dump and restore.
 
 ## Maintain The Realm
 
 The realm JSON is an initialization input, not a declarative update mechanism. To capture a reviewed realm for future
-image builds, use the Compose export helper during a maintenance window:
+private image builds, use the Compose export helper during a maintenance window. Ensure `KEYCLOAK_IMAGE` is set to the
+approved image at the matching Keycloak version before running any of these Compose commands:
 
 ```sh
-docker compose stop nginx keycloak
+docker compose stop keycloak
 scripts/export-realm.sh --output-dir /secure/path/stackv-realm-export
 ```
 
@@ -99,7 +105,7 @@ install -m 600 \
   data/StackV-realm.json
 ```
 
-Restart the reference services when maintenance is complete:
+Restart the Compose services when maintenance is complete:
 
 ```sh
 docker compose up -d
@@ -111,28 +117,33 @@ newly built image initializes only an empty database.
 
 ## Build Locally
 
-Build the current local realm import without publishing:
+Build both the realm-free platform image and the current local realm image without publishing:
 
 ```sh
 scripts/build-local.sh
 
+docker run --rm sense-keycloak-platform:latest --version
 docker run --rm sense-keycloak:latest --version
 ```
 
-The helper reads `KC_VERSION` from the Dockerfile, loads the image into the local Docker daemon, and applies both
-`quay.io/virnao/sense-keycloak:<keycloak-version>` and `quay.io/virnao/sense-keycloak:latest`. `build.sh` deliberately
-is not the local build command: it builds and pushes tags to `quay.io/virnao/sense-keycloak`. Run it only when
-publishing is intended and registry authentication is already configured.
+The helper reads `KC_VERSION` from the Dockerfile and loads two image pairs into the local Docker daemon:
+`sense-keycloak-platform:<keycloak-version>`/`latest` contains the optimized Keycloak configuration and SENSE theme,
+but no realm export; `sense-keycloak:<keycloak-version>`/`latest` additionally contains the local realm import. The
+second image is credential-bearing and must remain private.
 
-## Verify A Native Realm Import
+The realm is passed to the private Docker target as a BuildKit secret and is excluded from the normal build context.
+Its SHA-256 digest is passed only to invalidate the private layer's cache when the realm changes. Neither the realm
+contents nor its path are present in the public image.
 
-Use the native sample to test a reviewed realm import with a fresh PostgreSQL volume. It binds Keycloak only to
+## Verify a Sample Realm Import
+
+Use the Compose sample to test a reviewed realm import with a fresh PostgreSQL volume. It binds Keycloak only to
 `127.0.0.1` and uses intentionally insecure example credentials unless overridden. Place the realm input in
 `data/realm-import/StackV-realm.json` first.
 
 ```sh
-docker compose -f docker-compose-native.yml down --volumes --remove-orphans
-docker compose -f docker-compose-native.yml up --wait
+docker compose down --volumes --remove-orphans
+docker compose up --wait
 
 curl -fsS http://127.0.0.1:19000/health/ready
 curl -fsS \
@@ -150,70 +161,17 @@ curl -fsS \
       end
     '
 
-docker compose -f docker-compose-native.yml down --volumes --remove-orphans
+docker compose down --volumes --remove-orphans
 ```
 
-`down --volumes` is safe for the named native sample project and is required before each run: realm import initializes only a
+`down --volumes` is safe for the named sample project and is required before each run: realm import initializes only a
 missing realm. Never use this command against a persistent deployment without an approved recovery plan.
-
-## Run The Reference Stack
-
-Compose uses intentionally insecure example credentials so a disposable reference environment can initialize without an
-environment file. Override them for every persistent or shared deployment:
-
-```sh
-export POSTGRESQL_PASSWORD='replace-me'
-export KC_BOOTSTRAP_ADMIN_USERNAME='admin'
-export KC_BOOTSTRAP_ADMIN_PASSWORD='replace-me-too'
-
-docker compose up -d
-```
-
-To run a locally built image instead of the published default:
-
-```sh
-SENSE_KEYCLOAK_IMAGE=sense-keycloak:latest docker compose up -d
-```
-
-The Nginx service expects these ignored local files:
-
-```text
-tls/tls.crt
-tls/tls.key
-```
-
-Without them, start only Keycloak and PostgreSQL:
-
-```sh
-docker compose up -d keycloak
-```
-
-Reference ports are:
-
-- `8080`: Keycloak HTTP
-- `9000`: Keycloak management and health endpoints
-- `8201` and `8543`: Nginx TLS listeners
-
-Ports `8080` and `9000` intentionally remain reachable for trusted-network operation and diagnostics. Firewall or bind
-them appropriately for the target environment.
-
-## Verify Startup
-
-Compose waits for PostgreSQL readiness before starting Keycloak and waits for Keycloak readiness before starting Nginx.
-
-```sh
-docker compose ps
-curl -fsS http://localhost:9000/health/ready
-curl -fsS \
-  http://localhost:8080/realms/StackV/.well-known/openid-configuration \
-  | jq '{issuer, authorization_endpoint, token_endpoint, jwks_uri}'
-```
 
 ## Import Behavior
 
 `start --import-realm` imports `StackV` only when the realm does not already exist. Editing the JSON or rebuilding the
-custom image does not update a realm stored in an existing PostgreSQL volume. The same applies to changing a mounted
-native realm input.
+private realm image does not update a realm stored in an existing PostgreSQL volume. The same applies to changing a
+mounted sample realm input.
 
 For a disposable environment, resetting the named volume causes the next startup to import the realm again. This
 destroys the database and must never be done to a persistent environment without explicit approval and a recovery plan.
@@ -223,9 +181,31 @@ password. Update it in PostgreSQL or recreate only a disposable volume.
 
 ## Publishing
 
-`build.sh <keycloak-version>` builds `linux/amd64`, tags the image with the requested Keycloak version and the
-repository default tag, and pushes all local tags for the Quay repository. Review local tags and authenticate before
-use.
+Publish the realm-free platform image only by providing an explicit public repository. The script builds the `public`
+target for `linux/amd64`, then pushes both the requested Keycloak version and `latest`:
+
+```sh
+PUBLIC_IMAGE=quay.io/your-organization/sense-keycloak-platform \
+  ./build.sh 26.7.4
+```
+
+It contains the SENSE theme and optimized configuration, but no realm import. Scan it and use an approved immutable
+digest in deployments as part of the normal release process.
+
+Publish the realm-bearing image only to an access-controlled repository:
+
+```sh
+PRIVATE_IMAGE=registry.example.internal/sense-keycloak-realm \
+  scripts/publish-realm.sh 26.7.4
+```
+
+Both scripts push `latest` and the Keycloak-version tag. `build.sh` deliberately cannot publish a realm image; the
+private script requires an explicit `PRIVATE_IMAGE` and a local realm file.
+
+Do not make a repository or tag public if it has ever contained a realm export, even if a mutable tag is later replaced
+with the realm-free image. Use a new public repository or tag namespace after confirming its registry history is clean.
+If an export was ever publicly accessible, treat its credentials and private keys as disclosed and rotate them before
+publication.
 
 ## Follow-Up Plan
 
@@ -234,5 +214,5 @@ The next highest-value additions are:
 1. A non-publishing `verify.sh` for static checks and a local image build.
 2. Lightweight CI for syntax checks, tracked-secret checks, and an image build.
 3. Theme source, lockfile, provenance, and Keycloak compatibility guidance.
-4. Pinned PostgreSQL and Nginx versions or digests with an update policy.
+4. Pinned PostgreSQL image digests with an update policy.
 5. A release checklist covering scans, SBOMs, tags, rollback, and additional target platforms.

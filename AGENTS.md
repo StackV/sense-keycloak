@@ -2,8 +2,8 @@
 
 ## Purpose
 
-This repository is a reference for building SENSE Keycloak images that already contain a login theme and an initial
-realm configuration. It is deployment and configuration material, not application source.
+This repository is a reference for building a realm-free SENSE Keycloak platform image with a login theme and, when
+needed, a separate private realm image. It is deployment and configuration material, not application source.
 
 Keep runtime guidance basic. Kubernetes and other production orchestration are maintained in separate repositories and
 are out of scope here.
@@ -13,15 +13,13 @@ example Compose stack as an Internet-facing production deployment.
 
 ## Canonical Files
 
-- `Dockerfile` is the current Keycloak image definition.
-- `docker-compose.legacy.yml` is the current reference stack.
-- `docker-compose-native.yml` is the direct upstream-Keycloak sample stack.
+- `Dockerfile` defines a realm-free `public` image target and a credential-bearing `realm` image target.
+- `docker-compose.yml` is the current direct-upstream Keycloak and PostgreSQL sample stack.
 - `data/theme.jar` is the prebuilt login theme.
-- `data/StackV-realm.json` is the local realm input required by the build. It is intentionally ignored by Git and is not
-  present in a clean clone.
-- `data/realm-import/` is the optional realm-import directory for the native sample.
-- `scripts/export-realm.sh` is the Compose reference helper for maintenance- window realm export.
-- `nginx/` contains the reference TLS reverse-proxy configuration.
+- `data/StackV-realm.json` is the local realm input required only by the `realm` target. It is intentionally ignored by
+  Git, excluded from the Docker build context, and not present in a clean clone.
+- `data/realm-import/` is the optional realm-import directory for the Compose sample.
+- `scripts/export-realm.sh` is the Compose reference helper for maintenance/live realm export.
 
 ## Sensitive Inputs
 
@@ -38,25 +36,29 @@ hashes.
 ## Image Invariants
 
 - Builder and runtime stages must use the same explicit Keycloak version.
+- The realm-free `public` target must not contain the realm import or receive its contents in the normal build context.
+- The `realm` target must receive its import through a BuildKit secret and retain it at
+  `/opt/keycloak/data/import/StackV-realm.json`.
 - Keycloak build-time options must be set before `kc.sh build`.
 - Keep the theme at `/opt/keycloak/providers/stackv-theme.jar`.
 - Keep the startup realm at
   `/opt/keycloak/data/import/StackV-realm.json`.
-- Keep the native realm-import mount at `/opt/keycloak/data/import` and read-only.
-- Keep the native sample on an explicit upstream Keycloak version.
+- Keep the Compose realm-import mount at `/opt/keycloak/data/import` and read-only.
+- Keep the Compose sample on an explicit upstream Keycloak version.
 - Startup import initializes a missing realm only. It does not reconcile an existing realm in the persistent database.
 - Preserve the trusted-network assumption unless a task explicitly hardens the deployment model.
 
 ## Safe Workflow
 
-Do not run `build.sh` without explicit authorization. It publishes repository tags to Quay and is not a local
-verification script.
+Do not run `build.sh` or `scripts/publish-realm.sh` without explicit authorization. They publish public platform and
+private realm tags respectively; neither is a local verification script.
 
 Use a local build for validation:
 
 ```sh
 docker buildx build --load \
   --platform linux/amd64 \
+  --target public \
   --build-arg KC_VERSION=26.6.1 \
   -t sense-keycloak:verify .
 docker run --rm sense-keycloak:verify --version
@@ -65,9 +67,8 @@ docker run --rm sense-keycloak:verify --version
 Run the static checks relevant to a change:
 
 ```sh
-bash -n build.sh scripts/export-realm.sh
+bash -n build.sh scripts/build-local.sh scripts/export-realm.sh scripts/publish-realm.sh
 docker compose config --quiet
-docker compose -f docker-compose-native.yml config --quiet
 jq empty data/*.json
 unzip -tq data/theme.jar
 git diff --check

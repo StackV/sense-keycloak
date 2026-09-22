@@ -3,13 +3,13 @@
 ## Deployment Boundary
 
 The Compose file is a reference deployment expected to run behind a firewall or reverse proxy on a trusted network. It
-publishes Keycloak HTTP and management ports for diagnostics and uses insecure example credentials by default. It is not
-an Internet-facing production baseline.
+binds Keycloak HTTP and management ports to loopback by default and uses insecure example credentials by default. It is
+not an Internet-facing production baseline.
 
 Before using it in a persistent or shared environment:
 
 - Override the PostgreSQL and bootstrap-admin credentials.
-- Restrict access to ports `8080` and `9000`.
+- Keep the default loopback bindings, or restrict access to the selected HTTP and management ports.
 - Terminate TLS at a trusted proxy and preserve the forwarded headers expected by Keycloak.
 - Review realm SSL, redirect URI, web origin, direct-grant, service-account, and scope settings for the target
   environment.
@@ -18,8 +18,9 @@ Before using it in a persistent or shared environment:
 ## Credential-Bearing Artifacts
 
 A Keycloak CLI realm export can include client secrets, identity-provider credentials, private signing keys, users, and
-credential hashes. The local realm input is ignored by Git, but the Dockerfile copies it into the resulting image. The
-native Compose sample instead mounts its optional realm input read-only from the host.
+credential hashes. The local realm input is ignored by Git and excluded from the normal Docker build context; the
+private Docker target receives it as a BuildKit secret and writes it into the resulting image. The Compose sample
+instead mounts its optional realm input read-only from the host.
 
 Consequently:
 
@@ -27,9 +28,20 @@ Consequently:
 - Publish images only to registries with appropriate access controls.
 - Do not attach unredacted exports to issues, logs, CI artifacts, or review comments.
 - Treat credentials included in a distributed image as disclosed to everyone who can pull or inspect that image.
-- Treat credentials in a native realm input as disclosed to everyone who can read its host directory or container mount.
+- Treat credentials in a mounted realm input as disclosed to everyone who can read its host directory or container mount.
 - Sanitizing a JSON file prevents future disclosure but does not revoke values that were already exposed. Rotation is
   still required.
+
+## Public Platform Image and Private Realm Image
+
+The Dockerfile has a realm-free `public` target and a credential-bearing `realm` target. The public target contains the
+optimized Keycloak configuration and SENSE theme, but the realm file is excluded from its build context. The realm
+target receives the export as a BuildKit secret and copies it into the final private image.
+
+Publish the `public` target only through `build.sh` with an explicitly chosen public repository. Publish the `realm`
+target only through `scripts/publish-realm.sh` to an access-controlled repository. Never retag or expose a repository
+that previously held a realm-bearing image as public: old manifests, registry retention, or cached pulls can preserve
+the export. Use a fresh public repository or tag namespace, and rotate credentials if any realm image was exposed.
 
 ## Rotation After Initialization
 
