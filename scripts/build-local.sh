@@ -16,7 +16,6 @@ realm_image=${REALM_IMAGE:-sense-keycloak}
 [ -f "$realm_file" ] || fail "realm input is required at $realm_file"
 command -v docker >/dev/null || fail "docker is required"
 docker buildx version >/dev/null || fail "Docker Buildx is required"
-command -v shasum >/dev/null || fail "shasum is required"
 
 kc_version=
 while IFS= read -r line; do
@@ -30,7 +29,17 @@ done < Dockerfile
 
 [ -n "$kc_version" ] || fail "Dockerfile must define ARG KC_VERSION=<version>"
 
-realm_sha256="$(shasum -a 256 "$realm_file" | awk '{print $1}')"
+checksum=
+if checksum="$(shasum -a 256 "$realm_file" 2>/dev/null)"; then
+  :
+elif [ -x /usr/bin/shasum ] && checksum="$(/usr/bin/shasum -a 256 "$realm_file" 2>/dev/null)"; then
+  :
+elif command -v sha256sum >/dev/null && checksum="$(sha256sum "$realm_file" 2>/dev/null)"; then
+  :
+else
+  fail "a working shasum or sha256sum is required"
+fi
+realm_sha256=${checksum%% *}
 
 # The platform image is safe to distribute after the normal image scanning and release checks. It has no realm import.
 docker buildx build --load \
