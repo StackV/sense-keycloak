@@ -16,16 +16,13 @@ The realm export is a credential-bearing artifact: it may contain client secrets
 private signing keys. Do not send it through source control, tickets, or public chat, and do not include it in a
 ConfigMap. The collaborator must rotate those values after initialization; see [Realm Lifecycle](realm-lifecycle.md).
 
-The realm JSON alone cannot provide the branded SENSE login page. The realm-free SENSE platform image includes
-`stackv-theme.jar` at `/opt/keycloak/providers/stackv-theme.jar`, so prefer that published image when it is available.
-If the imported realm selects that theme and the platform image is unavailable, provide a compatible theme JAR and
-build it into a Keycloak `26.7.4` image before startup. Do not treat a successful realm import as proof that the custom
-theme is available.
+The realm-free SENSE platform image includes `stackv-theme.jar` at `/opt/keycloak/providers/stackv-theme.jar`, so prefer
+that published image when it is available.
 
 ## Docker Compose: recommended starting point
 
 The checked-in `docker-compose.yml` is the portable configuration to share. It uses the same upstream Keycloak
-version as the current Dockerfile, `26.7.4`, and applies this compatibility profile:
+version as the current Dockerfile and applies this compatibility profile:
 
 | Area           | Configuration                                                                                     |
 |----------------|---------------------------------------------------------------------------------------------------|
@@ -41,11 +38,11 @@ Internet-facing security baseline. A collaborator exposing the service beyond th
 their own hostname, TLS, firewall, and proxy decisions rather than assuming this example supplies them.
 
 When the realm-free SENSE platform image has been published, set `KEYCLOAK_IMAGE` to its immutable digest (or the
-matching `26.7.4` tag) in the collaborator's private `.env` file. This retains the custom theme and optimized build
+matching version tag) in the collaborator's private `.env` file. This retains the custom theme and optimized build
 without disclosing the realm:
 
 ```dotenv
-KEYCLOAK_IMAGE=quay.io/your-organization/sense-keycloak-platform:26.7.4
+KEYCLOAK_IMAGE=quay.io/your-organization/sense-keycloak-platform:XX.X.X
 ```
 
 ### Prepare files and credentials
@@ -122,7 +119,7 @@ workload must have the following correspondence:
 
 | Docker Compose behavior                 | Kubernetes equivalent                                                                                                                                                                                                 |
 |-----------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `quay.io/keycloak/keycloak:26.7.4`      | Prefer the published realm-free SENSE platform image at the matching version or approved digest, so the custom theme is included. Do not silently substitute a later Keycloak version.                                |
+| `quay.io/keycloak/keycloak:XX.X.X`      | Prefer the published realm-free SENSE platform image at the matching version or approved digest (which includes our custom theme).                                                                                    |
 | PostgreSQL service and named volume     | A persistent PostgreSQL service with credentials in a Secret and durable database storage. Set `KC_DB`, `KC_DB_URL_HOST`, `KC_DB_URL_PORT`, `KC_DB_URL_DATABASE`, `KC_DB_USERNAME`, and `KC_DB_PASSWORD` to match it. |
 | Environment profile in the Compose file | Set the listed HTTP, management, health, metrics, proxy, cache, cookie, JVM, and bootstrap-admin variables in the Pod. Put passwords in Secrets, not manifests or ConfigMaps.                                         |
 | `start --import-realm --features=...`   | Use the same Keycloak arguments. If a derivative image adds a provider such as the theme JAR, set build-time options before `kc.sh build` and run the prebuilt image consistently.                                    |

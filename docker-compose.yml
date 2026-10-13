@@ -2,7 +2,7 @@
 name: sense-keycloak
 services:
   keycloak:
-    image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.7.4}
+    image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.8.1}
     depends_on:
       postgresql:
         condition: service_healthy

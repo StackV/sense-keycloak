@@ -51,7 +51,7 @@ See [Realm Lifecycle](docs/realm-lifecycle.md) for the supported export, review,
 
 ## Run the Compose Sample
 
-`docker-compose.yml` runs `quay.io/keycloak/keycloak:26.7.4` directly by default. Set `KEYCLOAK_IMAGE` to the
+`docker-compose.yml` runs `quay.io/keycloak/keycloak:26.8.1` directly by default. Set `KEYCLOAK_IMAGE` to the
 published realm-free SENSE platform image at the same Keycloak version to include the custom theme without distributing
 a realm-bearing image.
 It includes the database, HTTP, management, proxy, health, cache, feature, cookie, and JVM settings needed by the
@@ -186,7 +186,7 @@ target for `linux/amd64`, then pushes both the requested Keycloak version and `l
 
 ```sh
 PUBLIC_IMAGE=quay.io/your-organization/sense-keycloak-platform \
-  ./build.sh 26.7.4
+  ./build.sh 26.8.1
 ```
 
 It contains the SENSE theme and optimized configuration, but no realm import. Scan it and use an approved immutable
@@ -196,7 +196,7 @@ Publish the realm-bearing image only to an access-controlled repository:
 
 ```sh
 PRIVATE_IMAGE=registry.example.internal/sense-keycloak-realm \
-  scripts/publish-realm.sh 26.7.4
+  scripts/publish-realm.sh 26.8.1
 ```
 
 Both scripts push `latest` and the Keycloak-version tag. `build.sh` deliberately cannot publish a realm image; the

@@ -59,7 +59,7 @@ Use a local build for validation:
 docker buildx build --load \
   --platform linux/amd64 \
   --target public \
-  --build-arg KC_VERSION=26.6.1 \
+  --build-arg KC_VERSION=26.8.1 \
   -t sense-keycloak:verify .
 docker run --rm sense-keycloak:verify --version
 ```
