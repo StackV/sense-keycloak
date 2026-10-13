@@ -20,15 +20,16 @@ the services.
 - `docker-compose.yml`: direct upstream-Keycloak Compose sample with optional realm import.
 - `data/theme.jar`: prebuilt Keycloakify login theme.
 - `data/StackV-realm.json`: ignored local realm input required only for the private realm image target.
-- `build.sh`: manual AMD64 publication script for the realm-free public image.
-- `scripts/build-local.sh`: non-publishing AMD64 build of both the public and private realm targets.
+- `scripts/build-local.sh`: non-publishing AMD64 build; defaults to the realm-free public target.
+- `scripts/publish-public.sh`: explicit public-registry publication script for the realm-free platform image.
 - `scripts/publish-realm.sh`: explicit private-registry publication script for the credential-bearing realm target.
+- `scripts/release.sh`: build and publish both images after checking both sets of inputs.
 
 ## Prerequisites
 
 - Docker with Buildx and Compose v2
 - `jq` for realm validation
-- A reviewed `StackV` realm export
+- A reviewed `StackV` realm export for private realm builds and releases
 
 ## Supply The Realm
 
@@ -115,21 +116,45 @@ Every Keycloak node using the database must be stopped before the export. The sc
 service. For an existing realm, make and verify changes through the planned Keycloak administration process first; a
 newly built image initializes only an empty database.
 
+## Configure Image Helpers
+
+Copy the example once, then edit the image repositories in your local `.env`:
+
+```sh
+cp .env.example .env
+```
+
+The image helpers read `KC_VERSION`, `PUBLIC_IMAGE`, and `PRIVATE_IMAGE` from the repository's `.env`, even when invoked
+from another directory.
+
 ## Build Locally
 
-Build both the realm-free platform image and the current local realm image without publishing:
+Build the realm-free platform image without publishing or requiring a realm file:
 
 ```sh
 scripts/build-local.sh
 
 docker run --rm sense-keycloak-platform:latest --version
-docker run --rm sense-keycloak:latest --version
 ```
 
-The helper reads `KC_VERSION` from the Dockerfile and loads two image pairs into the local Docker daemon:
+Select the credential-bearing realm image explicitly, or build both images:
+
+```sh
+scripts/build-local.sh realm
+scripts/build-local.sh all
+```
+
+The helper resolves the Keycloak version as described above and loads the selected images into the local Docker daemon.
+By default,
 `sense-keycloak-platform:<keycloak-version>`/`latest` contains the optimized Keycloak configuration and SENSE theme,
 but no realm export; `sense-keycloak:<keycloak-version>`/`latest` additionally contains the local realm import. The
 second image is credential-bearing and must remain private.
+
+`realm` and `all` require the local realm input. The default used to build both images; use `all` to retain that
+behavior. `PUBLIC_IMAGE` and `PRIVATE_IMAGE` select the repositories for both local builds and publishing; local builds
+fall back to `sense-keycloak-platform` and `sense-keycloak` when unset. When configured, use those repository names in
+the `docker run` commands above. Remove the former `PLATFORM_IMAGE` and `REALM_IMAGE` entries from existing `.env`
+files.
 
 The realm is passed to the private Docker target as a BuildKit secret and is excluded from the normal build context.
 Its SHA-256 digest is passed only to invalidate the private layer's cache when the realm changes. Neither the realm
@@ -186,7 +211,7 @@ target for `linux/amd64`, then pushes both the requested Keycloak version and `l
 
 ```sh
 PUBLIC_IMAGE=quay.io/your-organization/sense-keycloak-platform \
-  ./build.sh 26.8.1
+  scripts/publish-public.sh 26.8.1
 ```
 
 It contains the SENSE theme and optimized configuration, but no realm import. Scan it and use an approved immutable
@@ -199,8 +224,30 @@ PRIVATE_IMAGE=registry.example.internal/sense-keycloak-realm \
   scripts/publish-realm.sh 26.8.1
 ```
 
-Both scripts push `latest` and the Keycloak-version tag. `build.sh` deliberately cannot publish a realm image; the
-private script requires an explicit `PRIVATE_IMAGE` and a local realm file.
+Both publication scripts push `latest` and the Keycloak-version tag. `publish-public.sh` deliberately cannot publish
+a realm image; the private script requires an explicit `PRIVATE_IMAGE` and a local realm file. The former root
+`build.sh` has been removed; use `scripts/publish-public.sh` instead.
+
+With `KC_VERSION` and the image repositories configured in `.env`, the publishing commands are simply:
+
+```sh
+scripts/publish-public.sh
+scripts/publish-realm.sh
+```
+
+To release both images in one command, configure distinct `PUBLIC_IMAGE` and `PRIVATE_IMAGE` repositories and
+`KC_VERSION` in `.env`, then run:
+
+```sh
+scripts/release.sh
+# Or explicitly select the version:
+scripts/release.sh 26.8.1
+```
+
+The release helper checks both repository settings, the version, and the local realm input before publishing. It
+publishes the public image first, then the private realm image, and stops on any failure. Publication is not atomic:
+if the private build or push fails, the public tags may already have been updated. Both repositories receive the
+version and `latest` tags. The private repository must remain access-controlled.
 
 Do not make a repository or tag public if it has ever contained a realm export, even if a mutable tag is later replaced
 with the realm-free image. Use a new public repository or tag namespace after confirming its registry history is clean.

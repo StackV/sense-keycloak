@@ -28,7 +28,8 @@ Consequently:
 - Publish images only to registries with appropriate access controls.
 - Do not attach unredacted exports to issues, logs, CI artifacts, or review comments.
 - Treat credentials included in a distributed image as disclosed to everyone who can pull or inspect that image.
-- Treat credentials in a mounted realm input as disclosed to everyone who can read its host directory or container mount.
+- Treat credentials in a mounted realm input as disclosed to everyone who can read its host directory or container
+  mount.
 - Sanitizing a JSON file prevents future disclosure but does not revoke values that were already exposed. Rotation is
   still required.
 
@@ -38,10 +39,11 @@ The Dockerfile has a realm-free `public` target and a credential-bearing `realm`
 optimized Keycloak configuration and SENSE theme, but the realm file is excluded from its build context. The realm
 target receives the export as a BuildKit secret and copies it into the final private image.
 
-Publish the `public` target only through `build.sh` with an explicitly chosen public repository. Publish the `realm`
-target only through `scripts/publish-realm.sh` to an access-controlled repository. Never retag or expose a repository
-that previously held a realm-bearing image as public: old manifests, registry retention, or cached pulls can preserve
-the export. Use a fresh public repository or tag namespace, and rotate credentials if any realm image was exposed.
+Publish the `public` target only through `scripts/publish-public.sh` with an explicitly chosen public repository.
+Publish the `realm` target only through `scripts/publish-realm.sh` to an access-controlled repository. Never retag or
+expose a repository that previously held a realm-bearing image as public: old manifests, registry retention, or cached
+pulls can preserve the export. Use a fresh public repository or tag namespace, and rotate credentials if any realm image
+was exposed.
 
 ## Rotation After Initialization
 

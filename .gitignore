@@ -1,4 +1,7 @@
 *realm*.json
+.env
+.env.*
+!.env.example
 *users.json
 *users-*.json
 

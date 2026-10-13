@@ -6,6 +6,21 @@ fail() {
   exit 1
 }
 
+usage() {
+  printf '%s\n' 'Usage: PUBLIC_IMAGE=<repository> scripts/publish-public.sh <keycloak-version>'
+  printf '%s\n' 'Build and push the realm-free AMD64 image with version and latest tags.'
+}
+
+case "${1:-}" in
+  -h|--help) usage; exit 0 ;;
+esac
+[ "$#" -le 1 ] || fail "expected at most one Keycloak version"
+
+repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$repo_dir"
+source "$repo_dir/scripts/image-common.sh"
+load_image_env "$repo_dir/.env"
+
 kc_version=${1:-${KC_VERSION:-}}
 public_image=${PUBLIC_IMAGE:-}
 

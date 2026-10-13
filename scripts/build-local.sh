@@ -6,58 +6,76 @@ fail() {
   exit 1
 }
 
+usage() {
+  printf '%s\n' 'Usage: scripts/build-local.sh [public|realm|all]'
+  printf '%s\n' 'Build and load AMD64 images locally, without pushing. Default: public.'
+  printf '%s\n' 'realm and all require data/StackV-realm.json and produce a credential-bearing image.'
+}
+
+case "${1:-}" in
+  -h|--help) usage; exit 0 ;;
+esac
+[ "$#" -le 1 ] || fail "expected at most one build target"
+target=${1:-public}
+case "$target" in
+  public|realm|all) ;;
+  *) usage >&2; fail "unknown build target: $target" ;;
+esac
+
 repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_dir"
+source "$repo_dir/scripts/image-common.sh"
+load_image_env "$repo_dir/.env"
 
 realm_file=data/StackV-realm.json
-platform_image=${PLATFORM_IMAGE:-sense-keycloak-platform}
-realm_image=${REALM_IMAGE:-sense-keycloak}
+public_image=${PUBLIC_IMAGE:-sense-keycloak-platform}
+private_image=${PRIVATE_IMAGE:-sense-keycloak}
 
-[ -f "$realm_file" ] || fail "realm input is required at $realm_file"
+if [ "$target" != public ]; then
+  [ -f "$realm_file" ] || fail "realm input is required at $realm_file"
+fi
 command -v docker >/dev/null || fail "docker is required"
 docker buildx version >/dev/null || fail "Docker Buildx is required"
 
-kc_version=
-while IFS= read -r line; do
-  case "$line" in
-    'ARG KC_VERSION='*)
-      kc_version=${line#ARG KC_VERSION=}
-      break
-      ;;
-  esac
-done < Dockerfile
-
-[ -n "$kc_version" ] || fail "Dockerfile must define ARG KC_VERSION=<version>"
-
-checksum=
-if checksum="$(shasum -a 256 "$realm_file" 2>/dev/null)"; then
-  :
-elif [ -x /usr/bin/shasum ] && checksum="$(/usr/bin/shasum -a 256 "$realm_file" 2>/dev/null)"; then
-  :
-elif command -v sha256sum >/dev/null && checksum="$(sha256sum "$realm_file" 2>/dev/null)"; then
-  :
-else
-  fail "a working shasum or sha256sum is required"
+kc_version=${KC_VERSION:-}
+if [ -z "$kc_version" ]; then
+  while IFS= read -r line; do
+    case "$line" in
+      'ARG KC_VERSION='*)
+        kc_version=${line#ARG KC_VERSION=}
+        break
+        ;;
+    esac
+  done < Dockerfile
 fi
-realm_sha256=${checksum%% *}
 
-# The platform image is safe to distribute after the normal image scanning and release checks. It has no realm import.
-docker buildx build --load \
-  --platform linux/amd64 \
-  --target public \
-  --build-arg KC_VERSION="$kc_version" \
-  -t "$platform_image:$kc_version" \
-  -t "$platform_image:latest" \
-  .
+[ -n "$kc_version" ] || fail "set KC_VERSION or define ARG KC_VERSION=<version> in Dockerfile"
 
-# The realm-bearing image is intentionally a separate local tag. It is credential-bearing and must not be published
-# to a public registry.
-docker buildx build --load \
-  --platform linux/amd64 \
-  --target realm \
-  --secret "id=realm,src=$realm_file" \
-  --build-arg KC_VERSION="$kc_version" \
-  --build-arg REALM_SHA256="$realm_sha256" \
-  -t "$realm_image:$kc_version" \
-  -t "$realm_image:latest" \
-  .
+if [ "$target" != public ]; then
+  realm_sha256="$(realm_checksum "$realm_file")"
+fi
+
+if [ "$target" != realm ]; then
+  # The platform image is safe to distribute after the normal image scanning and release checks. It has no realm import.
+  docker buildx build --load \
+    --platform linux/amd64 \
+    --target public \
+    --build-arg KC_VERSION="$kc_version" \
+    -t "$public_image:$kc_version" \
+    -t "$public_image:latest" \
+    .
+fi
+
+if [ "$target" != public ]; then
+  # The realm-bearing image is intentionally a separate local tag. It is credential-bearing and must not be published
+  # to a public registry.
+  docker buildx build --load \
+    --platform linux/amd64 \
+    --target realm \
+    --secret "id=realm,src=$realm_file" \
+    --build-arg KC_VERSION="$kc_version" \
+    --build-arg REALM_SHA256="$realm_sha256" \
+    -t "$private_image:$kc_version" \
+    -t "$private_image:latest" \
+    .
+fi

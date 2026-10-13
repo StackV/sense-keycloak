@@ -9,3 +9,5 @@ override-*.yaml
 *.crt
 *.key
 tls/
+.env
+.env.*

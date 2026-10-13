@@ -20,6 +20,9 @@ example Compose stack as an Internet-facing production deployment.
   Git, excluded from the Docker build context, and not present in a clean clone.
 - `data/realm-import/` is the optional realm-import directory for the Compose sample.
 - `scripts/export-realm.sh` is the Compose reference helper for maintenance/live realm export.
+- `scripts/build-local.sh` builds the public image by default; `realm` and `all` explicitly include the local realm.
+- `scripts/publish-public.sh` and `scripts/publish-realm.sh` publish images to explicitly configured repositories.
+- `scripts/release.sh` publishes both images using those helpers.
 
 ## Sensitive Inputs
 
@@ -50,8 +53,8 @@ hashes.
 
 ## Safe Workflow
 
-Do not run `build.sh` or `scripts/publish-realm.sh` without explicit authorization. They publish public platform and
-private realm tags respectively; neither is a local verification script.
+Do not run `scripts/publish-public.sh`, `scripts/publish-realm.sh`, or `scripts/release.sh` without explicit
+authorization.
 
 Use a local build for validation:
 
@@ -67,7 +70,7 @@ docker run --rm sense-keycloak:verify --version
 Run the static checks relevant to a change:
 
 ```sh
-bash -n build.sh scripts/build-local.sh scripts/export-realm.sh scripts/publish-realm.sh
+bash -n scripts/*.sh
 docker compose config --quiet
 jq empty data/*.json
 unzip -tq data/theme.jar
