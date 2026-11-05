@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-ARG KC_VERSION=26.8.1
+ARG KC_VERSION=26.8.2
 FROM quay.io/keycloak/keycloak:${KC_VERSION} AS builder
 
 WORKDIR /opt/keycloak
