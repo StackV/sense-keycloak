@@ -31,7 +31,8 @@ or notes to consider, and you should run through each section fully.
     - Read-only administration: `view-users` and `view-realm`. Use this if the secret is going to be shared across
       insecure deployments or teams.
     - Full administration: `manage-users` and `manage-realm`. Use this if the secret is not going to be shared.
-    -
+4. Open **Client scopes**, choose **Add client scope**, select the built-in `kc-admin-api` scope, and add it as
+   **Default**. It must be Default rather than Optional because SENSE-O does not request scopes.
 
 ## Rotate Realm Keys
 
@@ -67,5 +68,6 @@ or notes to consider, and you should run through each section fully.
 
 1. Confirm the issuer and discovery endpoint use the external Keycloak base URL and the `StackV` realm.
 2. Verify Portal login and expected user roles and claims.
-3. Verify SENSE-O can obtain and use the `StackV` client-credential token.
+3. Verify SENSE-O can obtain and use the `StackV` client-credential token. Its `scope` claim should include
+   `kc-admin-api`.
 4. Verify SENSE-O's `GET /restapi/keycloak/capabilities` reports the intended service-account access.
