@@ -27,6 +27,11 @@ ENV KC_HTTP_ENABLED=true
 ENV KC_HTTP_PORT=8080
 ENV KC_PROXY_HEADERS=xforwarded
 
+# Java4Shell (CVE-2026-114938) mitigation: disable the HotSpot Base64 intrinsic until the bundled JDK is patched.
+# JDK_JAVA_OPTIONS is read by the java launcher itself, so it survives deployments that override JAVA_OPTS_APPEND.
+# See SECURITY.md before removing it.
+ENV JDK_JAVA_OPTIONS=-XX:-UseBASE64Intrinsics
+
 ENTRYPOINT ["/opt/keycloak/bin/kc.sh"]
 
 # Credential-bearing image. The realm is intentionally supplied as a BuildKit secret instead of in the

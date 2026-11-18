@@ -27,6 +27,8 @@ services:
       KC_CACHE_STACK: jdbc-ping
       KC_SPI_COOKIE_SAME_SITE: None
       JAVA_OPTS_APPEND: '-Xms1024m -Xmx4096m'
+      # Java4Shell (CVE-2026-114938) mitigation; see SECURITY.md before removing.
+      JDK_JAVA_OPTIONS: '-XX:-UseBASE64Intrinsics'
     volumes:
       # Put optional <realm>-realm.json files in this directory before startup.
       - ${KC_REALM_IMPORT_DIR:-./data/realm-import}:/opt/keycloak/data/import:ro

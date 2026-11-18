@@ -15,6 +15,31 @@ Before using it in a persistent or shared environment:
   environment.
 - Pin and scan every distributed container image.
 
+## JVM Mitigation: Java4Shell (CVE-2026-114938)
+
+Java4Shell is a heap overflow in the HotSpot Base64 intrinsic on x86-64 CPUs with AVX-512 VBMI. It affects OpenJDK
+17.0.6 and newer, including the Red Hat OpenJDK bundled in upstream Keycloak images, and Keycloak is reported as
+pre-auth exploitable in its default configuration. Fixed JDKs were released on 2026-11-17. Keycloak 26.8.2 images built
+before that date, including `26.8.2-2`, bundle the vulnerable OpenJDK 21.0.13+9.
+
+Until the bundled JDK is patched, the image and the Compose sample set:
+
+```text
+JDK_JAVA_OPTIONS=-XX:-UseBASE64Intrinsics
+```
+
+The `java` launcher reads `JDK_JAVA_OPTIONS` directly, so it is unaffected by deployments that replace
+`JAVA_OPTS_APPEND` for heap sizing. The flag is valid on every architecture. Do not substitute `-XX:UseAVX=2`; JVMs on
+ARM refuse to start with it.
+
+- Do not set `JDK_JAVA_OPTIONS` in a deployment unless the value keeps `-XX:-UseBASE64Intrinsics`; a deployment value
+  replaces the image value.
+- Verify a running container: its log must contain
+  `Picked up JDK_JAVA_OPTIONS: -XX:-UseBASE64Intrinsics`.
+- Remove the mitigation only after the pinned upstream image bundles a patched JDK. Check with
+  `docker run --rm --entrypoint java quay.io/keycloak/keycloak:<version> -version` and compare against the OpenJDK
+  advisory.
+
 ## Credential-Bearing Artifacts
 
 A Keycloak CLI realm export can include client secrets, identity-provider credentials, private signing keys, users, and

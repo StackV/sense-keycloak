@@ -13,20 +13,20 @@ Inputs: `NEW` (target version, e.g. `26.8.2`). Derive `OLD` from `ARG KC_VERSION
 ## 1. Pre-flight
 
 1. Review what changed between `OLD` and `NEW`. Read both sources, for patch releases too:
-   - The GitHub release page for `NEW` (`https://github.com/keycloak/keycloak/releases/tag/$NEW`) and for every
-     release skipped between `OLD` and `NEW`. The docs release-notes index covers minors only.
-   - Each "Migrating to X" section of `https://www.keycloak.org/docs/$NEW/upgrading/` for every version after `OLD`
-     up to and including `NEW`. Keycloak regularly ships breaking changes in patch releases, and many 26.x patch
-     sections have a "Breaking changes" subsection. The release page does not label them. For example, the 26.8.2
-     Admin REST API audience check appeared there only as the security fix "Admin API missing audience check".
+    - The GitHub release page for `NEW` (`https://github.com/keycloak/keycloak/releases/tag/$NEW`) and for every
+      release skipped between `OLD` and `NEW`. The docs release-notes index covers minors only.
+    - Each "Migrating to X" section of `https://www.keycloak.org/docs/$NEW/upgrading/` for every version after `OLD`
+      up to and including `NEW`. Keycloak regularly ships breaking changes in patch releases, and many 26.x patch
+      sections have a "Breaking changes" subsection. The release page does not label them. For example, the 26.8.2
+      Admin REST API audience check appeared there only as the security fix "Admin API missing audience check".
 
    Flag anything touching:
-   - build options (`kc.sh build`), login themes, `--import-realm`, health/metrics endpoints, PostgreSQL, or feature
-     flags we enable in `docker-compose.yml` (`--features=...`);
-   - how SENSE-O uses Keycloak: the Admin REST API, token claims (`aud`, `scope`), client scopes, service accounts,
-     client credentials, and token introspection;
-   - notable CVE fixes. These justify the bump in the hand-off, but treat a fix named like "missing … check" or
-     "… validation" as new enforcement that can reject requests that used to work, and read its migration note.
+    - build options (`kc.sh build`), login themes, `--import-realm`, health/metrics endpoints, PostgreSQL, or feature
+      flags we enable in `docker-compose.yml` (`--features=...`);
+    - how SENSE-O uses Keycloak: the Admin REST API, token claims (`aud`, `scope`), client scopes, service accounts,
+      client credentials, and token introspection;
+    - notable CVE fixes. These justify the bump in the hand-off, but treat a fix named like "missing … check" or
+      "… validation" as new enforcement that can reject requests that used to work, and read its migration note.
 
    If the jump is minor or major, or any "Migrating to X" section in range has a "Breaking changes" subsection, stop
    and summarize the risks to the user before editing.
@@ -68,7 +68,11 @@ git diff --check
 docker buildx build --load --platform linux/amd64 --target public \
   --build-arg KC_VERSION=$NEW -t sense-keycloak:verify .
 docker run --rm sense-keycloak:verify --version   # must print Keycloak $NEW
+docker run --rm --entrypoint java sense-keycloak:verify -version   # report the bundled JDK
 ```
+
+The Dockerfile and Compose currently set `JDK_JAVA_OPTIONS=-XX:-UseBASE64Intrinsics` as a Java4Shell mitigation. Keep
+it. Report the bundled JDK version so the user can decide, per `SECURITY.md`, whether the mitigation can be retired.
 
 Build the `realm` target only if the user asks and `data/StackV-realm.json` exists locally; that image is
 credential-bearing and must not be pushed or shared.
@@ -159,9 +163,9 @@ Run only after the user confirms the stage 1 summary and asks to publish.
    `git status --short` is clean and `main` is checked out, and fast-forward: `git merge --ff-only <worktree-branch>`.
    If a fast-forward is impossible, stop and ask; do not create merge commits or rebase without approval.
 3. **Pre-publish checks in the main tree** (it holds the ignored inputs the worktree lacks):
-   - `.env` sets `PUBLIC_IMAGE` and `PRIVATE_IMAGE` (grep those keys only; never print other `.env` values).
-   - `data/StackV-realm.json` exists (check with `ls`; never print contents).
-   - Rerun the static checks from stage 1 step 3 against `main`.
+    - `.env` sets `PUBLIC_IMAGE` and `PRIVATE_IMAGE` (grep those keys only; never print other `.env` values).
+    - `data/StackV-realm.json` exists (check with `ls`; never print contents).
+    - Rerun the static checks from stage 1 step 3 against `main`.
 4. **Publish:** `scripts/release.sh $NEW`. It builds and pushes the public image, then the private realm image, each
    with `$NEW` and `latest`. Publication is not atomic; if the realm step fails, report that the public tags already
    moved.
@@ -169,6 +173,6 @@ Run only after the user confirms the stage 1 summary and asks to publish.
    `<repo>:latest` has the same digest. Optionally `docker run --rm <public>:$NEW --version`.
 6. **Push git.** Push the worktree branch to `origin`. Pushing `main` is the user's call: ask, or open a PR from the
    branch, unless they have explicitly said to push `main`.
-7. **Clean up:** remove the worktree and its local branch once `main` contains the commit
-   (`git worktree remove`, `git branch -d`). Remove any local `sense-keycloak:verify` image if desired.
+7. **Clean up:** remove the worktree and its local branch once `main` contains the commit (`git worktree remove`,
+   `git branch -d`). Remove any local `sense-keycloak:verify` image if desired.
 8. **Report:** commit SHA, published tags and digests per repository, git push status, and anything that failed.
