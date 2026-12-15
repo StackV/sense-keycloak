@@ -88,6 +88,14 @@ Detailed export and rotation steps are in
 
 ## Reporting
 
-Do not report exposed credentials or private key material in a public issue. Contact the repository maintainers through
-an established private channel, identify the affected artifact without reproducing its secret values, and begin rotation
-immediately.
+Do not report vulnerabilities, exposed credentials, or private key material in a public issue. Use GitHub private
+vulnerability reporting instead: open the repository's **Security** tab and choose **Report a vulnerability**
+(`https://github.com/StackV/sense-keycloak/security/advisories/new`). An established private channel to the maintainers
+also works. Identify the affected artifact without reproducing its secret values, and begin rotation immediately.
+
+Report vulnerabilities in Keycloak itself upstream, following the
+[Keycloak security policy](https://github.com/keycloak/keycloak/security/policy).
+
+The repository has GitHub secret scanning and push protection enabled. Push protection blocks pushes containing
+recognized credential formats, but it does not recognize every realm-export secret, such as client secrets or
+credential hashes. The `.gitignore` rules and the guidance above remain the primary safeguard.

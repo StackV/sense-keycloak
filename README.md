@@ -230,6 +230,7 @@ every version in range, import the StackV realm into a disposable instance of th
   newer release, it opens a `kc-bump/<version>` pull request containing the bump and the upstream migration-note
   headings, then dispatches `validate` on that branch. It requires the repository setting "Allow GitHub Actions to
   create and approve pull requests".
+- `.github/dependabot.yml` keeps the SHA-pinned actions current; GitHub CodeQL default setup scans the workflows.
 
 CI never receives the private realm and never publishes images. The StackV import, the Admin API check, and
 publication stay local steps.

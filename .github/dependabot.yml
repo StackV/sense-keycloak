@@ -1,0 +1,13 @@
+# The upstream Keycloak version is not managed here:
+# - it is pinned in several files that must move together, so keycloak-release-watch and scripts/bump-keycloak.sh handle it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: [ '*' ]
+    commit-message:
+      prefix: ci
