@@ -1,0 +1,104 @@
+# Static checks, a realm-free public image build, and a disposable Compose runtime check.
+# CI never sees the private realm and never publishes images.
+name: validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # Also dispatched by keycloak-release-watch, because pull requests opened with GITHUB_TOKEN do not trigger
+  # pull_request workflows.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Shell syntax
+        run: bash -n scripts/*.sh
+      - name: Pinned Keycloak references agree
+        run: scripts/bump-keycloak.sh --check
+      - name: Compose config
+        run: docker compose config --quiet
+      - name: Theme archive
+        run: unzip -tq data/theme.jar
+      - name: Realm input stays out of Git
+        run: |
+          if git ls-files | grep -E '(^|/)[^/]*realm[^/]*\.json$'; then
+            echo "::error::realm JSON is tracked by Git"
+            exit 1
+          fi
+
+  image:
+    runs-on: ubuntu-latest
+    needs: static
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build public image
+        run: |
+          version="$(scripts/bump-keycloak.sh --current)"
+          echo "KC_VERSION=$version" >> "$GITHUB_ENV"
+          docker buildx build --load \
+            --platform linux/amd64 \
+            --target public \
+            --build-arg KC_VERSION="$version" \
+            -t sense-keycloak:verify .
+      - name: Smoke test
+        run: |
+          out="$(docker run --rm sense-keycloak:verify --version 2>&1)"
+          printf '%s\n' "$out"
+          grep -qx "Keycloak $KC_VERSION" <<< "$out" || { echo "::error::expected Keycloak $KC_VERSION"; exit 1; }
+          grep -q 'Picked up JDK_JAVA_OPTIONS: -XX:-UseBASE64Intrinsics' <<< "$out" \
+            || { echo "::error::Java4Shell mitigation missing"; exit 1; }
+          docker run --rm --entrypoint sh sense-keycloak:verify -c \
+            'test ! -e /opt/keycloak/data/import/StackV-realm.json && test -f /opt/keycloak/providers/stackv-theme.jar'
+          {
+            echo "### Public image"
+            echo '```'
+            printf '%s\n' "$out"
+            docker run --rm --entrypoint java sense-keycloak:verify -version 2>&1
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  runtime:
+    runs-on: ubuntu-latest
+    needs: static
+    env:
+      COMPOSE_PROJECT_NAME: kc-ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start Compose sample
+        run: docker compose up -d --wait --wait-timeout 300
+      - name: Readiness and discovery
+        # No realm is mounted in CI, so this checks master. The StackV and Admin API checks need the private realm and
+        # run locally through the keycloak-update skill.
+        run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:19000/health/ready)" = 200
+          curl -sf http://127.0.0.1:18080/realms/master/.well-known/openid-configuration | jq -er .issuer
+      - name: Keycloak warnings and errors
+        if: always()
+        run: |
+          {
+            echo "### Keycloak warnings and errors"
+            echo '```'
+            docker compose logs keycloak | grep -iE 'error|warn' || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tear down
+        if: always()
+        run: docker compose down --volumes

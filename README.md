@@ -24,6 +24,8 @@ the services.
 - `scripts/publish-public.sh`: explicit public-registry publication script for the realm-free platform image.
 - `scripts/publish-realm.sh`: explicit private-registry publication script for the credential-bearing realm target.
 - `scripts/release.sh`: build and publish both images after checking both sets of inputs.
+- `scripts/bump-keycloak.sh`: rewrite or verify every pinned upstream Keycloak version reference.
+- `.github/workflows/`: non-publishing validation and the upstream release watcher.
 
 ## Prerequisites
 
@@ -204,6 +206,34 @@ destroys the database and must never be done to a persistent environment without
 Changing `POSTGRESQL_PASSWORD` after PostgreSQL has initialized also does not change the existing database user's
 password. Update it in PostgreSQL or recreate only a disposable volume.
 
+## Update Keycloak
+
+The pinned upstream version lives in `Dockerfile` (`ARG KC_VERSION`) and is mirrored in `docker-compose.yml`, this
+README, `AGENTS.md`, and `.env.example`. Change all of them together:
+
+```sh
+scripts/bump-keycloak.sh 26.8.2   # rewrite the pinned references and list other mentions for review
+scripts/bump-keycloak.sh --check  # confirm the pinned references agree
+```
+
+Keycloak ships breaking changes in patch releases too. Before merging a bump, read the upstream migration notes for
+every version in range, import the StackV realm into a disposable instance of the new version, and confirm the
+`StackV` client-credentials Admin API path still works. The `keycloak-update` Claude Code skill
+(`.claude/skills/keycloak-update/SKILL.md`) sequences these steps and the later publication.
+
+## Continuous Integration
+
+- `.github/workflows/validate.yml` runs on pull requests and pushes to `main`: shell syntax, pinned-version
+  agreement, Compose config, theme archive, a check that no realm JSON is tracked, a realm-free `public` image build
+  with a version and mitigation smoke test, and a disposable Compose runtime check against the `master` realm.
+- `.github/workflows/keycloak-release-watch.yml` runs daily, or on demand with an optional version. When upstream has a
+  newer release, it opens a `kc-bump/<version>` pull request containing the bump and the upstream migration-note
+  headings, then dispatches `validate` on that branch. It requires the repository setting "Allow GitHub Actions to
+  create and approve pull requests".
+
+CI never receives the private realm and never publishes images. The StackV import, the Admin API check, and
+publication stay local steps.
+
 ## Publishing
 
 Publish the realm-free platform image only by providing an explicit public repository. The script builds the `public`
@@ -259,7 +289,6 @@ publication.
 The next highest-value additions are:
 
 1. A non-publishing `verify.sh` for static checks and a local image build.
-2. Lightweight CI for syntax checks, tracked-secret checks, and an image build.
-3. Theme source, lockfile, provenance, and Keycloak compatibility guidance.
-4. Pinned PostgreSQL image digests with an update policy.
-5. A release checklist covering scans, SBOMs, tags, rollback, and additional target platforms.
+2. Theme source, lockfile, provenance, and Keycloak compatibility guidance.
+3. Pinned PostgreSQL image digests with an update policy.
+4. A release checklist covering scans, SBOMs, tags, rollback, and additional target platforms.

@@ -23,6 +23,9 @@ example Compose stack as an Internet-facing production deployment.
 - `scripts/build-local.sh` builds the public image by default; `realm` and `all` explicitly include the local realm.
 - `scripts/publish-public.sh` and `scripts/publish-realm.sh` publish images to explicitly configured repositories.
 - `scripts/release.sh` publishes both images using those helpers.
+- `scripts/bump-keycloak.sh` rewrites (`<version>`) or verifies (`--check`) every pinned upstream Keycloak version.
+- `.github/workflows/validate.yml` runs non-publishing static, image, and runtime checks; it never sees the realm.
+- `.github/workflows/keycloak-release-watch.yml` opens a `kc-bump/<version>` PR for new upstream releases.
 
 ## Sensitive Inputs
 
@@ -71,6 +74,7 @@ Run the static checks relevant to a change:
 
 ```sh
 bash -n scripts/*.sh
+scripts/bump-keycloak.sh --check
 docker compose config --quiet
 jq empty data/*.json
 unzip -tq data/theme.jar

@@ -1,0 +1,148 @@
+# Opens a version-bump pull request when upstream Keycloak publishes a newer release, then dispatches `validate` on
+# the bump branch. It never publishes images; publishing stays a manual, authorized step (keycloak-update skill,
+# stage 2). Requires "Allow GitHub Actions to create and approve pull requests" in the repository settings.
+name: keycloak-release-watch
+
+on:
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Target Keycloak version (default: latest upstream release)'
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: keycloak-release-watch
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      INPUT_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Resolve versions
+        id: v
+        run: |
+          old="$(scripts/bump-keycloak.sh --current)"
+          # Upstream patches several release lines, so take the highest version rather than the "latest" flag.
+          gh api --paginate repos/keycloak/keycloak/releases --jq '.[] | select(.prerelease | not) | .tag_name' \
+            | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -uV > "$RUNNER_TEMP/releases.txt"
+          new="${INPUT_VERSION:-$(tail -n 1 "$RUNNER_TEMP/releases.txt")}"
+          [[ "$new" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a release version: $new"; exit 1; }
+          branch="kc-bump/$new"
+          skip=
+          if [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -n 1)" != "$new" ] || [ "$old" = "$new" ]; then
+            skip="pinned $old is current"
+          elif git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            skip="branch $branch already exists"
+          fi
+          printf '%s\n' "old=$old" "new=$new" "branch=$branch" "skip=$skip" >> "$GITHUB_OUTPUT"
+          echo "pinned=$old upstream=$new ${skip:+skip: $skip}"
+
+      - name: Confirm upstream image tag
+        if: steps.v.outputs.skip == ''
+        run: docker manifest inspect "quay.io/keycloak/keycloak:${{ steps.v.outputs.new }}" >/dev/null
+
+      - name: Bump pinned references
+        if: steps.v.outputs.skip == ''
+        id: bump
+        run: |
+          out="$(scripts/bump-keycloak.sh "${{ steps.v.outputs.new }}")"
+          printf '%s\n' "$out"
+          kind="$(sed -nE 's/^bumped .* \((patch|minor|major)\)$/\1/p' <<< "$out")"
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          {
+            echo 'leftover<<EOF'
+            sed -n '/^review remaining mentions/,$p' <<< "$out"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Collect upstream migration notes
+        if: steps.v.outputs.skip == ''
+        run: |
+          old="${{ steps.v.outputs.old }}" new="${{ steps.v.outputs.new }}"
+          # Every release after the pinned one, up to and including the target.
+          versions="$({ cat "$RUNNER_TEMP/releases.txt"; printf '%s\n%s\n' "$old" "$new"; } | sort -uV \
+            | awk -v o="$old" -v n="$new" '$0 == o { on = 1; next } on { print } $0 == n { exit }')"
+          {
+            for v in $versions; do
+              echo "### $v"
+              echo "- Release notes: https://github.com/keycloak/keycloak/releases/tag/$v"
+              echo "- Upgrading guide: https://www.keycloak.org/docs/$v/upgrading/ (may lag the release)"
+              notes_path="docs/documentation/upgrading/topics/changes/changes-${v//./_}.adoc"
+              if notes="$(gh api "repos/keycloak/keycloak/contents/$notes_path?ref=$v" --jq .content 2>/dev/null | base64 -d)"; then
+                echo "- Migration source: https://github.com/keycloak/keycloak/blob/$v/$notes_path"
+                echo
+                echo '```text'
+                grep -E '^==+ ' <<< "$notes" || echo '(no section headings)'
+                echo '```'
+              else
+                echo "- No migration notes file found upstream for $v."
+              fi
+              echo
+            done
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Open pull request
+        if: steps.v.outputs.skip == ''
+        env:
+          OLD: ${{ steps.v.outputs.old }}
+          NEW: ${{ steps.v.outputs.new }}
+          BRANCH: ${{ steps.v.outputs.branch }}
+          KIND: ${{ steps.bump.outputs.kind }}
+          LEFTOVER: ${{ steps.bump.outputs.leftover }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$BRANCH"
+          git commit -am "chore: Bump KC version to $NEW."
+          git push origin "$BRANCH"
+          title="chore: Bump KC version to $NEW"
+          [ "$KIND" = patch ] || title="$title ($KIND upgrade, review required)"
+          {
+            echo "Automated bump of the pinned upstream Keycloak version from \`$OLD\` to \`$NEW\` ($KIND)."
+            echo
+            echo "## Before merging"
+            echo
+            echo "CI cannot see the private StackV realm. Run the \`keycloak-update\` skill against this branch, or its"
+            echo "steps by hand, to cover what CI does not:"
+            echo
+            echo "- [ ] Read each version's breaking and notable changes below, including the full migration source."
+            echo "- [ ] Import the StackV realm into a disposable \`$NEW\` instance. Import now rejects some previously"
+            echo "      accepted configurations."
+            echo "- [ ] Run the Admin API check (SENSE-O's \`StackV\` client-credentials call path)."
+            echo "- [ ] Check the bundled JDK against the Java4Shell guidance in \`SECURITY.md\`."
+            echo "- [ ] Update \`README.md\`, \`SECURITY.md\`, or \`docs/\` for any operator-visible change."
+            echo
+            echo "Merging does not publish images. Publish with \`scripts/release.sh $NEW\` after merge (stage 2 of the skill)."
+            if [ -n "$LEFTOVER" ]; then
+              echo
+              echo "## Mentions of \`$OLD\` left for manual review"
+              echo
+              echo '```text'
+              printf '%s\n' "$LEFTOVER"
+              echo '```'
+            fi
+            echo
+            echo "## Upstream migration notes"
+            echo
+            cat "$RUNNER_TEMP/notes.md"
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --base "${{ github.event.repository.default_branch }}" --head "$BRANCH" \
+            --title "$title" --body-file "$RUNNER_TEMP/body.md"
+
+      - name: Validate bump branch
+        if: steps.v.outputs.skip == ''
+        run: gh workflow run validate.yml --ref "${{ steps.v.outputs.branch }}"

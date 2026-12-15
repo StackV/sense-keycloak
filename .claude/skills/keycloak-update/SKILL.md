@@ -1,6 +1,6 @@
 ---
 name: keycloak-update
-description: Bump this repository to a new upstream Keycloak release (e.g. "Keycloak 26.8.2 is released", "update KC", "bump Keycloak version"). Updates every pinned version reference, validates the upstream tag, runs static checks, builds and smoke-tests the public image, and optionally runs a disposable Compose runtime check. Never publishes images.
+description: Bump this repository to a new upstream Keycloak release (e.g. "Keycloak 26.8.3 is released", "update KC", "bump Keycloak version", "review the kc-bump PR"). Reviews upstream breaking changes, updates every pinned version reference with scripts/bump-keycloak.sh, validates the upstream tag, runs static checks, builds and smoke-tests the public image, runs a disposable Compose runtime and Admin API check with the private realm, and publishes only in a separately authorized stage 2.
 ---
 
 # Keycloak Version Update
@@ -8,44 +8,63 @@ description: Bump this repository to a new upstream Keycloak release (e.g. "Keyc
 Use this when a new upstream Keycloak release should become the repository's pinned version. Follow `AGENTS.md`
 throughout; this skill only sequences it.
 
-Inputs: `NEW` (target version, e.g. `26.8.2`). Derive `OLD` from `ARG KC_VERSION=` in `Dockerfile`.
+Inputs: `NEW` (target version, e.g. `26.8.3`). Derive `OLD` with `scripts/bump-keycloak.sh --current`.
+
+The `keycloak-release-watch` GitHub workflow checks upstream daily. When it finds a newer release, it opens a
+`kc-bump/$NEW` pull request with the mechanical bump and the upstream migration-note headings, then dispatches
+`validate` (static checks, public image build, Compose runtime check against `master`). CI never sees the private
+realm. If that branch exists, check it out into a worktree, start from it instead of re-bumping, and still run steps
+1, 4, and 5 below. CI does not cover the StackV import or the Admin API check.
 
 ## 1. Pre-flight
 
 1. Review what changed between `OLD` and `NEW`. Read both sources, for patch releases too:
     - The GitHub release page for `NEW` (`https://github.com/keycloak/keycloak/releases/tag/$NEW`) and for every
       release skipped between `OLD` and `NEW`. The docs release-notes index covers minors only.
-    - Each "Migrating to X" section of `https://www.keycloak.org/docs/$NEW/upgrading/` for every version after `OLD`
-      up to and including `NEW`. Keycloak regularly ships breaking changes in patch releases, and many 26.x patch
-      sections have a "Breaking changes" subsection. The release page does not label them. For example, the 26.8.2
-      Admin REST API audience check appeared there only as the security fix "Admin API missing audience check".
+    - The migration notes for every version after `OLD` up to and including `NEW`: the "Migrating to X" sections of
+      `https://www.keycloak.org/docs/$NEW/upgrading/`. On release day that page often 404s or still shows the
+      previous version. Read the source instead:
+      `gh api "repos/keycloak/keycloak/contents/docs/documentation/upgrading/topics/changes/changes-${V//./_}.adoc?ref=$V" --jq .content | base64 -d`.
+      Keycloak regularly ships breaking changes in patch releases. Many 26.x patch notes have a "Breaking changes"
+      section, and the release page does not label them. For example, the 26.8.2 Admin REST API audience check
+      appeared there only as the security fix "Admin API missing audience check".
 
    Flag anything touching:
     - build options (`kc.sh build`), login themes, `--import-realm`, health/metrics endpoints, PostgreSQL, or feature
       flags we enable in `docker-compose.yml` (`--features=...`);
     - how SENSE-O uses Keycloak: the Admin REST API, token claims (`aud`, `scope`), client scopes, service accounts,
       client credentials, and token introspection;
+    - realm import validation. Upstream increasingly rejects configurations on import that it used to store, for
+      example protocol mappers and client URI fields in 26.8.3;
     - notable CVE fixes. These justify the bump in the hand-off, but treat a fix named like "missing … check" or
       "… validation" as new enforcement that can reject requests that used to work, and read its migration note.
 
-   If the jump is minor or major, or any "Migrating to X" section in range has a "Breaking changes" subsection, stop
-   and summarize the risks to the user before editing.
-2. Confirm the upstream tag exists:
+2. Gather evidence before editing. Both checks are read-only for the repository:
+    - For each flagged change that depends on realm content, query `data/StackV-realm.json` (main checkout) with `jq`
+      for names, types, and counts only, never secret values. Match mapper types exactly; for example, the OIDC user
+      session note mapper is `oidc-usersessionmodel-note-mapper`, so a `session-note` filter misses it.
+    - Run the step 5 runtime check against the upstream `NEW` image before bumping anything:
+      `KEYCLOAK_IMAGE=quay.io/keycloak/keycloak:$NEW` overrides the Compose default.
+
+   If the jump is minor or major, or any version in range has a "Breaking changes" section, summarize the risks and
+   the evidence for the user. Stop before editing if the evidence shows a failure, or if a risk cannot be checked
+   locally (for example, SENSE-O behavior that only SENSE-O exercises).
+3. Confirm the upstream tag exists:
    `docker manifest inspect quay.io/keycloak/keycloak:$NEW >/dev/null && echo TAG_OK`
-3. Isolate the work (worktree or branch); do not edit `main` directly.
+4. Isolate the work (worktree or branch); do not edit `main` directly. A worktree has no ignored inputs
+   (`data/StackV-realm.json`, `.env`); use the main checkout's copies as described in step 5.
 
 ## 2. Bump every reference
 
-Find all pinned references rather than trusting a fixed file list:
-
 ```sh
-grep -rn "$OLD" --exclude-dir=.git --exclude-dir=.claude --exclude-dir=data .
+scripts/bump-keycloak.sh "$NEW"
 ```
 
-Expected locations (as of 26.8.x): `Dockerfile` (`ARG KC_VERSION`), `docker-compose.yml` (default `KEYCLOAK_IMAGE`),
-`README.md` (Compose default + publish/release examples), `AGENTS.md` (verify build arg), `.env.example`.
-Replace with `sed -i '' "s/${OLD//./\\.}/$NEW/g" <files>` (BSD sed) or edit by hand, then re-run the grep for `OLD`
-and confirm no stale hits remain. Builder and runtime stages must keep sharing the single `KC_VERSION` arg.
+It rewrites the files that always track the pinned release (`Dockerfile`, `docker-compose.yml`, `README.md`,
+`AGENTS.md`, `.env.example`), confirms that they agree, reports the bump size (`patch`/`minor`/`major`), and lists any
+other mentions of `OLD` for manual review. Do not blindly rewrite those leftovers. `SECURITY.md`, for example, names
+versions as historical facts. If a new file starts pinning the version, add it to `pinned_files` in the script.
+Builder and runtime stages must keep sharing the single `KC_VERSION` arg.
 
 If upstream changed something operator-visible, update `README.md`, `SECURITY.md`, or `docs/` in the same change.
 
@@ -55,6 +74,7 @@ Run each as a separate command:
 
 ```sh
 bash -n scripts/*.sh
+scripts/bump-keycloak.sh --check
 docker compose config --quiet
 unzip -tq data/theme.jar
 git diff --check
@@ -79,20 +99,28 @@ credential-bearing and must not be pushed or shared.
 
 ## 5. Runtime check (recommended; ask before running if the user is not present)
 
-Use a disposable project name so no persistent volume is touched:
+Use a disposable project name so no persistent volume is touched. Mount a temporary copy of the StackV realm from
+outside the repository. This works from a worktree, which lacks the ignored realm, and the copy cannot be committed.
+Startup import of that realm is itself a check, since import validation tightens across releases.
 
 ```sh
 docker ps --format '{{.Names}} {{.Ports}}'          # confirm 18080/19000 are free
-docker compose -p kc-update-verify up -d --wait --wait-timeout 240
+REALM_DIR=$(mktemp -d /tmp/kc-verify-realm.XXXXXX)
+cp /path/to/main-checkout/data/StackV-realm.json "$REALM_DIR/"   # never print it
+chmod 755 "$REALM_DIR"; chmod 644 "$REALM_DIR/StackV-realm.json"   # container user must read it
+KC_REALM_IMPORT_DIR="$REALM_DIR" docker compose -p kc-update-verify up -d --wait --wait-timeout 300
+# Before the bump (step 1), also prefix KEYCLOAK_IMAGE=quay.io/keycloak/keycloak:$NEW.
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:19000/health/ready   # expect 200
-# StackV realm mounted in data/realm-import/ -> check /realms/StackV/.well-known/openid-configuration
-# none mounted (clean clone) -> check /realms/master/... instead and say so in the report
-curl -s http://127.0.0.1:18080/realms/master/.well-known/openid-configuration | jq -r .issuer
+docker compose -p kc-update-verify logs keycloak | grep -E "Realm 'StackV' imported|Import finished"
+curl -s http://127.0.0.1:18080/realms/StackV/.well-known/openid-configuration | jq -r .issuer
 docker compose -p kc-update-verify logs keycloak | grep -iE 'error|warn'   # compare against known deprecations
 ```
 
+With no realm available (clean clone), skip the copy, check `/realms/master/...` instead, and say so in the report.
+
 Known baseline warnings (26.8.x): deprecated `admin-fine-grained-authz:v1` (we enable it), default-enabled
-`token-exchange:v1` etc., `shouldAttachRoute` deprecation, an OpenTelemetry usage notice. Report anything new.
+`identity-brokering-api:v1`, `token-exchange:v1`, `twitter-broker:v1`, `shouldAttachRoute` deprecation, an
+OpenTelemetry usage notice. Report anything new.
 
 ### Admin API check (StackV realm mounted only)
 
@@ -142,9 +170,11 @@ If no realm is mounted (clean clone), skip this check and say so in the report.
 
 ```sh
 docker compose -p kc-update-verify down --volumes   # only this disposable project
+rm -rf -- "$REALM_DIR"                              # the exact directory created above; never a glob
 ```
 
-Never run `down --volumes` against any other project.
+Never run `down --volumes` against any other project. Delete only the temporary paths this run created, by their
+recorded names; a pattern such as `/tmp/kc-*` or `$TMPDIR/tmp.*` can delete other programs' files.
 
 ## 6. Hand-off (end of stage 1)
 
@@ -152,11 +182,16 @@ Never run `down --volumes` against any other project.
 - Report: files changed, check results, the `--version` output, runtime check status (including the Admin API check
   result or why it was skipped), notable release-note items (breaking changes from each "Migrating to X" section in
   range, CVEs, config-affecting changes), and that stage 2 publishes on the user's confirmation.
+- If the work came from a `kc-bump/$NEW` pull request, report the `validate` run result for it as well.
 - Stop and wait. The user's confirmation of this summary is the authorization for stage 2.
 
 # Stage 2: Collapse and Publish
 
 Run only after the user confirms the stage 1 summary and asks to publish.
+
+If the bump came from a `kc-bump/$NEW` pull request, replace steps 1, 2, and 6. Push any extra commits to that
+branch, and ask the user to merge the PR (or merge it with their explicit approval). Then pull `main` in the main
+checkout and continue at step 3.
 
 1. **Commit in the worktree** with the established style: `chore: Bump KC version to $NEW.`
 2. **Collapse into the main tree.** Leave the worktree (keep it), then in the main checkout confirm
