@@ -61,8 +61,18 @@ jobs:
           out="$(docker run --rm sense-keycloak:verify --version 2>&1)"
           printf '%s\n' "$out"
           grep -qx "Keycloak $KC_VERSION" <<< "$out" || { echo "::error::expected Keycloak $KC_VERSION"; exit 1; }
-          grep -q 'Picked up JDK_JAVA_OPTIONS: -XX:-UseBASE64Intrinsics' <<< "$out" \
-            || { echo "::error::Java4Shell mitigation missing"; exit 1; }
+          # Java4Shell (CVE-2026-114938) floor; see SECURITY.md. Other JDK majors need their own reviewed floor.
+          jdk="$(docker run --rm --entrypoint java sense-keycloak:verify -version 2>&1 \
+            | sed -nE 's/^openjdk version "([0-9.]+)".*/\1/p')"
+          echo "bundled JDK: $jdk"
+          case "$jdk" in
+            21.*)
+              floor=21.0.13.1
+              [ "$(printf '%s\n%s\n' "$floor" "$jdk" | sort -V | head -n 1)" = "$floor" ] \
+                || { echo "::error::JDK $jdk is vulnerable to Java4Shell; need $floor or newer"; exit 1; }
+              ;;
+            *) echo "::warning::JDK $jdk has no reviewed Java4Shell floor; check SECURITY.md" ;;
+          esac
           docker run --rm --entrypoint sh sense-keycloak:verify -c \
             'test ! -e /opt/keycloak/data/import/StackV-realm.json && test -f /opt/keycloak/providers/stackv-theme.jar'
           {

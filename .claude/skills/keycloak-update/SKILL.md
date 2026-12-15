@@ -91,8 +91,9 @@ docker run --rm sense-keycloak:verify --version   # must print Keycloak $NEW
 docker run --rm --entrypoint java sense-keycloak:verify -version   # report the bundled JDK
 ```
 
-The Dockerfile and Compose currently set `JDK_JAVA_OPTIONS=-XX:-UseBASE64Intrinsics` as a Java4Shell mitigation. Keep
-it. Report the bundled JDK version so the user can decide, per `SECURITY.md`, whether the mitigation can be retired.
+Report the bundled JDK version and check it for open Java advisories. Since 26.8.3 the upstream JDK is patched
+for Java4Shell, so the image no longer sets `JDK_JAVA_OPTIONS`; `validate` fails if JDK 21 drops below `21.0.13.1`.
+If a future Java advisory needs a JVM flag, add it with a `SECURITY.md` entry and a matching `validate` check.
 
 Build the `realm` target only if the user asks and `data/StackV-realm.json` exists locally; that image is
 credential-bearing and must not be pushed or shared.

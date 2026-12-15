@@ -30,7 +30,6 @@ version as the current Dockerfile and applies this compatibility profile:
 | HTTP and proxy | HTTP on `8080`, root relative path, `KC_HOSTNAME_STRICT=false`, and `KC_PROXY_HEADERS=xforwarded` |
 | Management     | HTTP management interface on `9000`, with health and metrics enabled                              |
 | Runtime        | Infinispan with `jdbc-ping`, `KC_SPI_COOKIE_SAME_SITE=None`, and `-Xms1024m -Xmx4096m`            |
-| JVM mitigation | `JDK_JAVA_OPTIONS=-XX:-UseBASE64Intrinsics` for Java4Shell; see [SECURITY.md](../SECURITY.md)     |
 | Features       | `preview`, `admin-fine-grained-authz:v1`, and `scripts:v1`                                        |
 | Realm import   | Read-only mount at `/opt/keycloak/data/import`, started with `--import-realm`                     |
 

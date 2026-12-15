@@ -123,7 +123,7 @@ jobs:
             echo "- [ ] Import the StackV realm into a disposable \`$NEW\` instance. Import now rejects some previously"
             echo "      accepted configurations."
             echo "- [ ] Run the Admin API check (SENSE-O's \`StackV\` client-credentials call path)."
-            echo "- [ ] Check the bundled JDK against the Java4Shell guidance in \`SECURITY.md\`."
+            echo "- [ ] Check the bundled JDK version (\`validate\` reports it) for open Java advisories."
             echo "- [ ] Update \`README.md\`, \`SECURITY.md\`, or \`docs/\` for any operator-visible change."
             echo
             echo "Merging does not publish images. Publish with \`scripts/release.sh $NEW\` after merge (stage 2 of the skill)."
