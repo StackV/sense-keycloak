@@ -1,0 +1,130 @@
+# Daily vulnerability scan of the realm-free public image: base OS packages, the bundled JDK, and Java libraries,
+# including Keycloak's own jars. Fixable HIGH and CRITICAL findings for the pinned version are tracked in one open
+# issue labeled `image-scan`. The issue is created, commented on only when the findings change, and closed when they
+# clear. CI never sees the private realm and never publishes images.
+#
+# Scanners match on advisory package data, which can lag a Keycloak release by days (CVE-2026-127227 had none when it
+# was disclosed). keycloak-release-watch, which reads the upstream "Security fixes" list, stays the first signal for
+# Keycloak's own CVEs; this workflow covers dependencies and advisories published after a release.
+name: image-scan
+
+on:
+  schedule:
+    - cron: '47 6 * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Keycloak version to scan (default: pinned). Other versions report in the run summary only.'
+        required: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: image-scan-${{ inputs.version || 'pinned' }}
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      INPUT_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build public image
+        id: v
+        run: |
+          pinned="$(scripts/bump-keycloak.sh --current)"
+          version="${INPUT_VERSION:-$pinned}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a release version: $version"; exit 1; }
+          printf '%s\n' "version=$version" "pinned=$pinned" >> "$GITHUB_OUTPUT"
+          docker buildx build --load \
+            --platform linux/amd64 \
+            --target public \
+            --build-arg KC_VERSION="$version" \
+            -t sense-keycloak:scan .
+
+      - name: Scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: sense-keycloak:scan
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          # Unfixed findings have no action available here; upstream releases remain the remediation path.
+          ignore-unfixed: true
+          format: json
+          output: trivy.json
+          exit-code: '0'
+
+      - name: Summarize findings
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          # One row per vulnerability and package, critical first: severity, id, package, installed, fixed, url.
+          jq -r '[.Results[]? | .Vulnerabilities[]?
+                  | {s: .Severity, id: .VulnerabilityID, p: .PkgName, i: .InstalledVersion, f: .FixedVersion,
+                     u: (.PrimaryURL // "")}]
+                 | unique_by([.id, .p]) | sort_by([(if .s == "CRITICAL" then 0 else 1 end), .id, .p])[]
+                 | [.s, .id, .p, .i, .f, .u] | @tsv' trivy.json > findings.tsv
+          cut -f2,3 findings.tsv | sort -u > keys.txt
+          count="$(wc -l < keys.txt | tr -d ' ')"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          {
+            echo "Fixable HIGH and CRITICAL vulnerabilities in the realm-free \`public\` image built from Keycloak"
+            echo "\`$VERSION\`, found by Trivy on $(date -u +%Y-%m-%d) ([run]($run_url)): $count."
+            echo
+            if [ "$count" -gt 0 ]; then
+              echo "Remediate by upgrading Keycloak (base image, JDK, and bundled libraries all come from upstream), then"
+              echo "roll the upgrade out to running servers. A finding with no upstream fix yet needs an advisory review."
+              echo
+              echo '| Severity | Vulnerability | Package | Installed | Fixed in |'
+              echo '| --- | --- | --- | --- | --- |'
+              head -n 200 findings.tsv | awk -F'\t' '{
+                id = ($6 != "") ? "[" $2 "](" $6 ")" : $2
+                printf "| %s | %s | `%s` | %s | %s |\n", $1, id, $3, $4, $5 }'
+              [ "$(wc -l < findings.tsv)" -le 200 ] || echo "| … | Truncated; see the run for the full report. | | | |"
+            fi
+          } > report.md
+          tee -a "$GITHUB_STEP_SUMMARY" < report.md
+          echo "count=$count" >> "$GITHUB_ENV"
+
+      - name: Update tracking issue
+        if: steps.v.outputs.version == steps.v.outputs.pinned
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          label=image-scan
+          gh label create "$label" --color B60205 --description 'Tracked by the image-scan workflow' --force >/dev/null
+          issue="$(gh issue list --label "$label" --state open --json number --jq '.[0].number // empty')"
+          title="Image scan: $count fixable high/critical vulnerabilities in public image ($VERSION)"
+          if [ "$count" -eq 0 ]; then
+            if [ -n "$issue" ]; then
+              gh issue close "$issue" --comment "$(head -n 2 report.md) Closing."
+            fi
+            exit 0
+          fi
+          # The previous keys live in a hidden block so only changes produce a comment (and a notification).
+          { cat report.md; echo; echo '<!-- image-scan-keys'; cat keys.txt; echo '-->'; } > body.md
+          if [ -z "$issue" ]; then
+            gh issue create --title "$title" --label "$label" --body-file body.md
+            exit 0
+          fi
+          gh issue view "$issue" --json body --jq .body \
+            | awk '/^<!-- image-scan-keys/ { f = 1; next } /^-->/ { f = 0 } f' | sort -u > old-keys.txt
+          if cmp -s keys.txt old-keys.txt; then
+            echo "findings unchanged in #$issue"
+            exit 0
+          fi
+          gh issue edit "$issue" --title "$title" --body-file body.md
+          {
+            echo "Findings changed for \`$VERSION\`."
+            comm -13 old-keys.txt keys.txt | awk -F'\t' 'NR == 1 { print "\nNew:" } { print "- " $1 " in `" $2 "`" }'
+            comm -23 old-keys.txt keys.txt | awk -F'\t' 'NR == 1 { print "\nResolved:" } { print "- " $1 " in `" $2 "`" }'
+          } > comment.md
+          gh issue comment "$issue" --body-file comment.md

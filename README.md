@@ -25,7 +25,7 @@ the services.
 - `scripts/publish-realm.sh`: explicit private-registry publication script for the credential-bearing realm target.
 - `scripts/release.sh`: build and publish both images after checking both sets of inputs.
 - `scripts/bump-keycloak.sh`: rewrite or verify every pinned upstream Keycloak version reference.
-- `.github/workflows/`: non-publishing validation and the upstream release watcher.
+- `.github/workflows/`: non-publishing validation, the upstream release watcher, and the daily image scan.
 
 ## Prerequisites
 
@@ -228,8 +228,13 @@ every version in range, import the StackV realm into a disposable instance of th
   with a version and mitigation smoke test, and a disposable Compose runtime check against the `master` realm.
 - `.github/workflows/keycloak-release-watch.yml` runs daily, or on demand with an optional version. When upstream has a
   newer release, it opens a `kc-bump/<version>` pull request containing the bump and the upstream migration-note
-  headings, then dispatches `validate` on that branch. It requires the repository setting "Allow GitHub Actions to
-  create and approve pull requests".
+  headings, then dispatches `validate` on that branch. When the upstream release notes list CVE fixes, the pull request
+  lists them by GitHub Advisory severity, gets the `security` label, and says how many are critical or high in its
+  title. It requires the repository setting "Allow GitHub Actions to create and approve pull requests".
+- `.github/workflows/image-scan.yml` runs daily, or on demand with an optional version. It builds the realm-free
+  `public` image and scans it with Trivy for fixable high and critical vulnerabilities in OS packages, the JDK, and
+  Java libraries. For the pinned version it keeps one open `image-scan` issue: created on first findings, commented on
+  when they change, and closed when they clear. Other versions are reported in the run summary only.
 - `.github/dependabot.yml` keeps the SHA-pinned actions current; GitHub CodeQL default setup scans the workflows.
 
 CI never receives the private realm and never publishes images. The StackV import, the Admin API check, and

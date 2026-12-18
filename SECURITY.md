@@ -15,6 +15,21 @@ Before using it in a persistent or shared environment:
   environment.
 - Pin and scan every distributed container image.
 
+## Vulnerability Monitoring
+
+Two non-publishing workflows watch for vulnerabilities in the pinned Keycloak version:
+
+- `keycloak-release-watch` reads each new upstream release's "Security fixes" list. This is the first signal for
+  Keycloak's own CVEs, because the bump pull request is labeled `security` on release day.
+- `image-scan` scans the realm-free `public` image daily and tracks fixable high and critical findings in an
+  `image-scan` issue. It covers the base OS packages, the bundled JDK, and Java libraries, plus Keycloak advisories
+  published after a release. Scanners match on advisory package data, which can lag disclosure by days:
+  CVE-2026-127227 was not detectable by package version when Keycloak 26.8.3 fixed it.
+
+Both track this repository's pinned version, not what a server runs. Merging a bump or publishing an image does not
+upgrade a deployment. To check a deployed version, dispatch `image-scan` with that version, and read the upstream
+"Security fixes" lists for every release after it.
+
 ## JVM Vulnerability: Java4Shell (CVE-2026-114938)
 
 Java4Shell is a heap overflow in the HotSpot Base64 intrinsic on x86-64 CPUs with AVX-512 VBMI. It affects OpenJDK

@@ -25,7 +25,10 @@ example Compose stack as an Internet-facing production deployment.
 - `scripts/release.sh` publishes both images using those helpers.
 - `scripts/bump-keycloak.sh` rewrites (`<version>`) or verifies (`--check`) every pinned upstream Keycloak version.
 - `.github/workflows/validate.yml` runs non-publishing static, image, and runtime checks; it never sees the realm.
-- `.github/workflows/keycloak-release-watch.yml` opens a `kc-bump/<version>` PR for new upstream releases.
+- `.github/workflows/keycloak-release-watch.yml` opens a `kc-bump/<version>` PR for new upstream releases, labeled
+  `security` when the upstream release notes list CVE fixes.
+- `.github/workflows/image-scan.yml` scans the public image daily and tracks fixable high/critical findings in one
+  `image-scan` issue.
 
 ## Sensitive Inputs
 
