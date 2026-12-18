@@ -27,8 +27,9 @@ Two non-publishing workflows watch for vulnerabilities in the pinned Keycloak ve
   CVE-2026-127227 was not detectable by package version when Keycloak 26.8.3 fixed it.
 
 Both track this repository's pinned version, not what a server runs. Merging a bump or publishing an image does not
-upgrade a deployment. To check a deployed version, dispatch `image-scan` with that version, and read the upstream
-"Security fixes" lists for every release after it.
+upgrade a deployment. To check a deployed version, run `scripts/kc-security-fixes.sh <deployed-version>` (it needs an
+authenticated `gh`) for the upstream fixes it is missing, and dispatch `image-scan` with that version for dependency
+findings. Deployment repositories should pin an explicit image version so this comparison is possible.
 
 ## JVM Vulnerability: Java4Shell (CVE-2026-114938)
 

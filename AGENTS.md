@@ -24,6 +24,8 @@ example Compose stack as an Internet-facing production deployment.
 - `scripts/publish-public.sh` and `scripts/publish-realm.sh` publish images to explicitly configured repositories.
 - `scripts/release.sh` publishes both images using those helpers.
 - `scripts/bump-keycloak.sh` rewrites (`<version>`) or verifies (`--check`) every pinned upstream Keycloak version.
+- `scripts/kc-security-fixes.sh` lists upstream CVE fixes between two Keycloak releases; the release watcher and
+  deployment repositories use it.
 - `.github/workflows/validate.yml` runs non-publishing static, image, and runtime checks; it never sees the realm.
 - `.github/workflows/keycloak-release-watch.yml` opens a `kc-bump/<version>` PR for new upstream releases, labeled
   `security` when the upstream release notes list CVE fixes.

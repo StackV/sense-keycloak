@@ -25,6 +25,7 @@ the services.
 - `scripts/publish-realm.sh`: explicit private-registry publication script for the credential-bearing realm target.
 - `scripts/release.sh`: build and publish both images after checking both sets of inputs.
 - `scripts/bump-keycloak.sh`: rewrite or verify every pinned upstream Keycloak version reference.
+- `scripts/kc-security-fixes.sh`: list upstream CVE fixes, with GitHub Advisory severity, between two Keycloak releases.
 - `.github/workflows/`: non-publishing validation, the upstream release watcher, and the daily image scan.
 
 ## Prerequisites
