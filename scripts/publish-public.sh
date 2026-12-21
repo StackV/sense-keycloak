@@ -8,7 +8,7 @@ fail() {
 
 usage() {
   printf '%s\n' 'Usage: PUBLIC_IMAGE=<repository> scripts/publish-public.sh <keycloak-version>'
-  printf '%s\n' 'Build and push the realm-free AMD64 image with version and latest tags.'
+  printf '%s\n' 'Build and push the realm-free AMD64 image with version, major.minor, major, and latest tags.'
 }
 
 case "${1:-}" in
@@ -30,8 +30,8 @@ command -v docker >/dev/null || fail "docker is required"
 docker buildx version >/dev/null || fail "Docker Buildx is required"
 
 # The public target contains the optimized Keycloak configuration and SENSE theme, but no realm export.
+build_tag_args "$public_image" "$kc_version"
 docker buildx build --platform=linux/amd64 --target public --push \
   --build-arg KC_VERSION="$kc_version" \
-  -t "$public_image:latest" \
-  -t "$public_image:$kc_version" \
+  "${IMAGE_TAG_ARGS[@]}" \
   .

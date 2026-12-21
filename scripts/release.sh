@@ -8,7 +8,7 @@ fail() {
 
 usage() {
   printf '%s\n' 'Usage: scripts/release.sh [keycloak-version]'
-  printf '%s\n' 'Build and push both AMD64 images, with version and latest tags.'
+  printf '%s\n' 'Build and push both AMD64 images, with version, major.minor, major, and latest tags.'
   printf '%s\n' 'Requires PUBLIC_IMAGE, PRIVATE_IMAGE, and a version argument or KC_VERSION (environment or .env).'
   printf '%s\n' 'The private repository must be access-controlled; data/StackV-realm.json is required.'
 }

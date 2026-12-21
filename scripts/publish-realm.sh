@@ -8,7 +8,7 @@ fail() {
 
 usage() {
   printf '%s\n' 'Usage: PRIVATE_IMAGE=<repository> scripts/publish-realm.sh <keycloak-version>'
-  printf '%s\n' 'Build and push the credential-bearing AMD64 image to a private registry.'
+  printf '%s\n' 'Build and push the credential-bearing AMD64 image to a private registry with version, major.minor, major, and latest tags.'
 }
 
 case "${1:-}" in
@@ -34,10 +34,10 @@ docker buildx version >/dev/null || fail "Docker Buildx is required"
 realm_sha256="$(realm_checksum "$realm_file")"
 
 # This target contains the realm export and must be pushed only to an access-controlled registry.
+build_tag_args "$private_image" "$kc_version"
 docker buildx build --platform=linux/amd64 --target realm --push \
   --secret "id=realm,src=$realm_file" \
   --build-arg KC_VERSION="$kc_version" \
   --build-arg REALM_SHA256="$realm_sha256" \
-  -t "$private_image:latest" \
-  -t "$private_image:$kc_version" \
+  "${IMAGE_TAG_ARGS[@]}" \
   .

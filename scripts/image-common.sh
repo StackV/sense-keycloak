@@ -49,3 +49,24 @@ realm_checksum() {
   fi
   printf '%s\n' "${checksum%% *}"
 }
+
+# Print the tags to apply for a Keycloak version: exact version, scoped floating major.minor and
+# major tags for X.Y.Z releases, and latest.
+image_tags() {
+  local version=$1
+  printf '%s\n' "$version"
+  if [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
+    printf '%s\n' "${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+    printf '%s\n' "${BASH_REMATCH[1]}"
+  fi
+  printf '%s\n' 'latest'
+}
+
+# Populate IMAGE_TAG_ARGS with -t <repository>:<tag> flags for docker buildx build.
+build_tag_args() {
+  local repository=$1 version=$2 tag
+  IMAGE_TAG_ARGS=()
+  while IFS= read -r tag; do
+    IMAGE_TAG_ARGS+=(-t "$repository:$tag")
+  done < <(image_tags "$version")
+}

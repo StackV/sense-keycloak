@@ -203,10 +203,11 @@ checkout and continue at step 3.
     - `data/StackV-realm.json` exists (check with `ls`; never print contents).
     - Rerun the static checks from stage 1 step 3 against `main`.
 4. **Publish:** `scripts/release.sh $NEW`. It builds and pushes the public image, then the private realm image, each
-   with `$NEW` and `latest`. Publication is not atomic; if the realm step fails, report that the public tags already
-   moved.
+   with `$NEW`, `<major>.<minor>`, `<major>`, and `latest`. Publication is not atomic; if the realm step fails, report
+   that the public tags already moved.
 5. **Verify the registry:** for each repository, `docker buildx imagetools inspect <repo>:$NEW` and confirm
-   `<repo>:latest` has the same digest. Optionally `docker run --rm <public>:$NEW --version`.
+   `<repo>:<major>.<minor>`, `<repo>:<major>`, and `<repo>:latest` have the same digest. Optionally
+   `docker run --rm <public>:$NEW --version`.
 6. **Push git.** Push the worktree branch to `origin`. Pushing `main` is the user's call: ask, or open a PR from the
    branch, unless they have explicitly said to push `main`.
 7. **Clean up:** remove the worktree and its local branch once `main` contains the commit (`git worktree remove`,

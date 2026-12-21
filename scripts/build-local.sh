@@ -57,25 +57,25 @@ fi
 
 if [ "$target" != realm ]; then
   # The platform image is safe to distribute after the normal image scanning and release checks. It has no realm import.
+  build_tag_args "$public_image" "$kc_version"
   docker buildx build --load \
     --platform linux/amd64 \
     --target public \
     --build-arg KC_VERSION="$kc_version" \
-    -t "$public_image:$kc_version" \
-    -t "$public_image:latest" \
+    "${IMAGE_TAG_ARGS[@]}" \
     .
 fi
 
 if [ "$target" != public ]; then
   # The realm-bearing image is intentionally a separate local tag. It is credential-bearing and must not be published
   # to a public registry.
+  build_tag_args "$private_image" "$kc_version"
   docker buildx build --load \
     --platform linux/amd64 \
     --target realm \
     --secret "id=realm,src=$realm_file" \
     --build-arg KC_VERSION="$kc_version" \
     --build-arg REALM_SHA256="$realm_sha256" \
-    -t "$private_image:$kc_version" \
-    -t "$private_image:latest" \
+    "${IMAGE_TAG_ARGS[@]}" \
     .
 fi
