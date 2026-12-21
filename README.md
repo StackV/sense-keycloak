@@ -227,11 +227,11 @@ every version in range, import the StackV realm into a disposable instance of th
 - `.github/workflows/validate.yml` runs on pull requests and pushes to `main`: shell syntax, pinned-version
   agreement, Compose config, theme archive, a check that no realm JSON is tracked, a realm-free `public` image build
   with a version and mitigation smoke test, and a disposable Compose runtime check against the `master` realm.
-- `.github/workflows/keycloak-release-watch.yml` runs daily, or on demand with an optional version. When upstream has a
-  newer release, it opens a `kc-bump/<version>` pull request containing the bump and the upstream migration-note
-  headings, then dispatches `validate` on that branch. When the upstream release notes list CVE fixes, the pull request
-  lists them by GitHub Advisory severity, gets the `security` label, and says how many are critical or high in its
-  title. It requires the repository setting "Allow GitHub Actions to create and approve pull requests".
+- `.github/workflows/keycloak-release-watch.yml` runs every six hours, or on demand with an optional version. When
+  upstream has a newer release, it opens a `kc-bump/<version>` pull request containing the bump and the upstream
+  migration-note headings, then dispatches `validate` on that branch. When the upstream release notes list CVE fixes,
+  the pull request lists them by GitHub Advisory severity, gets the `security` label, and says how many are critical or
+  high in its title. It requires the repository setting "Allow GitHub Actions to create and approve pull requests".
 - `.github/workflows/image-scan.yml` runs daily, or on demand with an optional version. It builds the realm-free
   `public` image and scans it with Trivy for fixable high and critical vulnerabilities in OS packages, the JDK, and
   Java libraries. For the pinned version it keeps one open `image-scan` issue: created on first findings, commented on

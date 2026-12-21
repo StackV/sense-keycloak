@@ -10,7 +10,7 @@ throughout; this skill only sequences it.
 
 Inputs: `NEW` (target version, e.g. `26.8.3`). Derive `OLD` with `scripts/bump-keycloak.sh --current`.
 
-The `keycloak-release-watch` GitHub workflow checks upstream daily. When it finds a newer release, it opens a
+The `keycloak-release-watch` GitHub workflow checks upstream every six hours. When it finds a newer release, it opens a
 `kc-bump/$NEW` pull request with the mechanical bump and the upstream migration-note headings, then dispatches
 `validate` (static checks, public image build, Compose runtime check against `master`). CI never sees the private
 realm. If that branch exists, check it out into a worktree, start from it instead of re-bumping, and still run steps
